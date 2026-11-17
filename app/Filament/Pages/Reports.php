@@ -99,8 +99,14 @@ class Reports extends Page implements HasForms
             'from' => CarbonImmutable::now()->startOfMonth()->toDateString(),
             'to' => CarbonImmutable::now()->endOfMonth()->toDateString(),
             'statuses' => ['completed'],
+            // Clienta, 2026-11-17: "I have to choose a machine — I want all".
+            // El detalle abre con todas; elegir una sigue siendo posible.
+            'detail_machine_id' => self::DETAIL_ALL,
         ]);
     }
+
+    /** Valor del select de detalle que significa "todas las máquinas del reporte". */
+    public const DETAIL_ALL = 'all';
 
     public function form(Form $form): Form
     {
@@ -224,6 +230,7 @@ class Reports extends Page implements HasForms
                         Forms\Components\Select::make('detail_machine_id')
                             ->label(__('reports.detail_machine'))
                             ->placeholder(__('reports.detail_pick_machine'))
+                            ->default(self::DETAIL_ALL)
                             ->options(fn () => $this->detailMachineOptions())
                             ->searchable()
                             ->live(),
@@ -243,7 +250,7 @@ class Reports extends Page implements HasForms
             return [];
         }
 
-        $options = [];
+        $options = [self::DETAIL_ALL => __('reports.detail_all_machines')];
 
         foreach ($this->reportData()['machines'] ?? [] as $block) {
             if ($block['machine_id'] === null) {
@@ -269,7 +276,7 @@ class Reports extends Page implements HasForms
     {
         $selected = $this->data['detail_machine_id'] ?? null;
 
-        if (blank($selected)) {
+        if (blank($selected) || $selected === self::DETAIL_ALL) {
             return null;
         }
 
@@ -280,6 +287,23 @@ class Reports extends Page implements HasForms
         }
 
         return null;
+    }
+
+    /**
+     * Los bloques a mostrar en el detalle: todos los del reporte si se eligió
+     * "todas las máquinas", el de la máquina elegida, o ninguno.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function detailMachineBlocks(): array
+    {
+        if (($this->data['detail_machine_id'] ?? null) === self::DETAIL_ALL) {
+            return $this->reportData()['machines'] ?? [];
+        }
+
+        $block = $this->detailMachineBlock();
+
+        return $block === null ? [] : [$block];
     }
 
     /**
@@ -375,8 +399,10 @@ class Reports extends Page implements HasForms
 
         return match ($period) {
             'this_month' => [$now->startOfMonth(), $now->endOfMonth()],
-            'last_month' => [$now->subMonth()->startOfMonth(), $now->subMonth()->endOfMonth()],
-            'last_3_months' => [$now->subMonths(2)->startOfMonth(), $now->endOfMonth()],
+            // NoOverflow: un 31 de marzo, subMonth() da "31 de febrero" = 3 de
+            // marzo, y "Last month" terminaba mostrando el mes en curso.
+            'last_month' => [$now->subMonthNoOverflow()->startOfMonth(), $now->subMonthNoOverflow()->endOfMonth()],
+            'last_3_months' => [$now->subMonthsNoOverflow(2)->startOfMonth(), $now->endOfMonth()],
             'this_year' => [$now->startOfYear(), $now->endOfYear()],
             default => null,
         };

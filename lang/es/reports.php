@@ -58,7 +58,8 @@ return [
 
     // Detalle
     'detail' => 'Detalle por máquina',
-    'detail_help' => 'Elija una máquina para ver sus órdenes de trabajo del periodo: qué trabajo se hizo, quién, dónde y en qué se gastó.',
+    'detail_help' => 'Por defecto se muestran todas las máquinas. Elija una para ver solo sus órdenes de trabajo del periodo: qué trabajo se hizo, quién, dónde y en qué se gastó.',
+    'detail_all_machines' => 'Todas las máquinas',
     'detail_machine' => 'Máquina',
     'detail_pick_machine' => 'Elija una máquina',
     'detail_none_selected' => 'Elija una máquina arriba para ver su detalle.',
@@ -68,6 +69,7 @@ return [
     'no_description' => 'Sin descripción cargada en la orden de trabajo.',
     'job_number' => 'N.º de trabajo',
     'detail_in_files' => 'Éste es el detalle completo de la máquina elegida (quién, dónde, checklist y repuestos uno por uno). El de todas juntas está en el PDF y en el Excel.',
+    'detail_in_files_all' => 'Éste es el detalle completo de todas las máquinas del reporte (quién, dónde, checklist y repuestos uno por uno). El mismo detalle está en el PDF y en el Excel.',
     'print' => 'Imprimir',
     'checklist_ok_badge' => 'Aprobado',
     'checklist_alert_badge' => 'Con observaciones',

@@ -58,7 +58,8 @@ return [
 
     // Detail
     'detail' => 'Detail by machine',
-    'detail_help' => 'Pick a machine to see its work orders for the period: what work was done, by whom, where, and what was spent.',
+    'detail_help' => 'All machines are shown by default. Pick one to see only its work orders for the period: what work was done, by whom, where, and what was spent.',
+    'detail_all_machines' => 'All machines',
     'detail_machine' => 'Machine',
     'detail_pick_machine' => 'Pick a machine',
     'detail_none_selected' => 'Pick a machine above to see its detail.',
@@ -68,6 +69,7 @@ return [
     'no_description' => 'No description entered on the work order.',
     'job_number' => 'Job number',
     'detail_in_files' => 'This is the full detail of the machine you picked (who, where, checklist and each part). All of them together are in the PDF and the Excel file.',
+    'detail_in_files_all' => 'This is the full detail of every machine in the report (who, where, checklist and each part). The same detail is in the PDF and the Excel file.',
     'print' => 'Print',
     'checklist_ok_badge' => 'Approved',
     'checklist_alert_badge' => 'With findings',

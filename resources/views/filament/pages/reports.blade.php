@@ -280,22 +280,29 @@
                      expande ítem por ítem (son ~61 por OT); solo su resultado
                      resumido, igual que en el PDF. --}}
                 @php
-                    $detalle = $this->detailMachineBlock();
+                    // Una máquina, o todas las del reporte si se eligió "All machines"
+                    // (clienta, 2026-11-17: "I have to choose a machine — I want all").
+                    $detalles = $this->detailMachineBlocks();
                     $elegida = $this->data['detail_machine_id'] ?? null;
                 @endphp
 
                 <h3 class="dp-rep-title" style="margin-top:1.25rem;">{{ __('reports.detail') }}</h3>
 
-                @if($detalle === null)
+                @if($detalles === [])
                     {{-- Dos vacíos distintos y con causas distintas: todavía no eligió
                          ninguna, o la que había elegido se cayó del reporte al cambiar
                          un filtro. Decir "elija una máquina" en el segundo caso haría
                          que parezca que no eligió. --}}
                     <div class="dp-empty">
-                        {{ blank($elegida) ? __('reports.detail_none_selected') : __('reports.detail_machine_gone') }}
+                        @if($elegida === \App\Filament\Pages\Reports::DETAIL_ALL)
+                            {{ __('reports.no_results') }}
+                        @else
+                            {{ blank($elegida) ? __('reports.detail_none_selected') : __('reports.detail_machine_gone') }}
+                        @endif
                     </div>
                 @else
-                    <div class="dp-detail-list">
+                    @foreach($detalles as $detalle)
+                    <div class="dp-detail-list" @if(! $loop->first) style="margin-top:1rem;" @endif>
                         <div class="dp-detail-head">
                             <span>
                                 {{ $detalle['machine_id_code'] }}
@@ -425,8 +432,9 @@
                             @endforeach
                         </div>
                     </div>
+                    @endforeach
 
-                    <p class="dp-note">{{ __('reports.detail_in_files') }}</p>
+                    <p class="dp-note">{{ $elegida === \App\Filament\Pages\Reports::DETAIL_ALL ? __('reports.detail_in_files_all') : __('reports.detail_in_files') }}</p>
                 @endif
             @endif
         </div>

@@ -145,7 +145,10 @@ class ReportsScreenDetailTest extends TestCase
             ->test(Reports::class)
             ->set('data.quick_period', 'custom')
             ->set('data.from', '2026-08-01')
-            ->set('data.to', '2026-08-31');
+            ->set('data.to', '2026-08-31')
+            // Desde 2026-11-17 el detalle abre en "todas"; este test cubre el
+            // caso de quien vacía el select.
+            ->set('data.detail_machine_id', null);
 
         // Sin máquina elegida: el aviso, y ninguna OT.
         $componente
@@ -163,6 +166,70 @@ class ReportsScreenDetailTest extends TestCase
             ->assertSee('WO-PICKED')
             ->assertDontSee('WO-NOT-PICKED')
             ->assertDontSee(__('reports.detail_none_selected'));
+    }
+
+    /**
+     * Clienta, 2026-11-17: "I want to run a report for costs for last month and
+     * it doesn't work. I have to choose a machine — I want all."
+     *
+     * El detalle abre con TODAS las máquinas del periodo sin tocar nada, y
+     * "All machines" se puede volver a elegir después de mirar una sola.
+     */
+    public function test_the_detail_shows_all_machines_by_default_and_on_demand(): void
+    {
+        $admin = User::where('email', 'admin@dp.local')->firstOrFail();
+
+        $site = $this->location('Blount Rd', 'JOB-400');
+        $a = $this->machine('EX401', $site);
+        $b = $this->machine('EX402', $site);
+
+        $this->completedWorkOrder($a, 'WO-ALL-A');
+        $this->completedWorkOrder($b, 'WO-ALL-B');
+
+        $componente = Livewire::actingAs($admin)
+            ->test(Reports::class)
+            ->assertSet('data.detail_machine_id', Reports::DETAIL_ALL)
+            ->set('data.quick_period', 'custom')
+            ->set('data.from', '2026-08-01')
+            ->set('data.to', '2026-08-31')
+            ->assertSee('WO-ALL-A')
+            ->assertSee('WO-ALL-B')
+            ->assertSee(__('reports.detail_in_files_all'))
+            ->assertDontSee(__('reports.detail_none_selected'));
+
+        $this->assertArrayHasKey(Reports::DETAIL_ALL, $componente->instance()->detailMachineOptions());
+
+        $componente
+            ->set('data.detail_machine_id', $a->id)
+            ->assertSee('WO-ALL-A')
+            ->assertDontSee('WO-ALL-B')
+            ->set('data.detail_machine_id', Reports::DETAIL_ALL)
+            ->assertSee('WO-ALL-A')
+            ->assertSee('WO-ALL-B');
+    }
+
+    /**
+     * "Last month" un día 31 caía en el mes en curso: subMonth() sobre el 31 de
+     * marzo da el "31 de febrero" = 3 de marzo.
+     */
+    public function test_last_month_is_the_previous_month_even_on_the_31st(): void
+    {
+        $admin = User::where('email', 'admin@dp.local')->firstOrFail();
+
+        \Carbon\Carbon::setTestNow('2026-03-31 10:00:00');
+
+        try {
+            Livewire::actingAs($admin)
+                ->test(Reports::class)
+                ->set('data.quick_period', 'last_month')
+                ->assertSet('data.from', '2026-02-01')
+                ->assertSet('data.to', '2026-02-28')
+                ->set('data.quick_period', 'last_3_months')
+                ->assertSet('data.from', '2026-01-01')
+                ->assertSet('data.to', '2026-03-31');
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
     }
 
     /**
