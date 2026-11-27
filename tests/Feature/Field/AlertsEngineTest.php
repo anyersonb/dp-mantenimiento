@@ -125,7 +125,7 @@ class AlertsEngineTest extends TestCase
         $alert = Alert::where('machine_id', $machine->id)->firstOrFail();
         $this->assertNotNull($alert->notified_at);
 
-        Mail::assertQueued(ServiceAlertMail::class);
+        Mail::assertSent(ServiceAlertMail::class, fn ($mail) => $mail->hasTo('admin@dp.local'));
     }
 
     public function test_alerts_scan_is_idempotent_on_a_second_run(): void
