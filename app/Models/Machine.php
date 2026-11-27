@@ -59,6 +59,11 @@ class Machine extends Model
                 fn (WorkOrder $workOrder) => $workOrder->forceDelete()
             );
 
+            // Facturas subidas desde campo: la cascada de la base se lleva las
+            // filas pero no los archivos del disco privado.
+            InvoiceSubmission::query()->where('machine_id', $machine->id)->get()
+                ->each(fn (InvoiceSubmission $s) => $s->purgeFiles());
+
             // Fotos propias de la máquina: `image` (una ruta) y `gallery`
             // (un array de rutas) son FileUpload sobre disk('public') y
             // nadie las borraba nunca —no son una fila con FK, así que

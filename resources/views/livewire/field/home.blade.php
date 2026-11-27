@@ -29,6 +29,12 @@
         </a>
     @endif
 
+    @if ($user->can('submit_invoice'))
+        <a href="{{ route('field.invoice') }}" class="btn btn-primary" style="margin-bottom:.75rem;">
+            🧾 {{ __('invoices.home_go_invoice') }}
+        </a>
+    @endif
+
     @if ($user->can('confirm_location') || $user->can('move_fleet'))
         <a href="{{ route('field.foreman') }}" class="btn btn-primary" style="margin-bottom:.75rem;">
             📍 {{ __('field.home_go_foreman') }}
@@ -41,7 +47,7 @@
         </a>
     @endif
 
-    @unless ($user->can('log_fuel') || $user->can('field_report') || $user->can('confirm_location') || $user->can('move_fleet') || $canAccessAdmin)
+    @unless ($user->can('log_fuel') || $user->can('field_report') || $user->can('submit_invoice') || $user->can('confirm_location') || $user->can('move_fleet') || $canAccessAdmin)
         <div class="field-card muted">{{ __('field.home_no_access') }}</div>
     @endunless
 </div>

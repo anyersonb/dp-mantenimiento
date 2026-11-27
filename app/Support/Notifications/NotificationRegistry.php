@@ -4,6 +4,7 @@ namespace App\Support\Notifications;
 
 use App\Notifications\Contracts\BuildsNotificationPayload;
 use App\Notifications\FieldReport\NeedsAttentionNotificationBuilder;
+use App\Notifications\Invoice\SubmittedNotificationBuilder;
 use App\Notifications\SynchronousDatabaseNotification;
 use App\Support\AccessControl;
 use Illuminate\Database\Eloquent\Model;
@@ -49,6 +50,13 @@ class NotificationRegistry
             // pero sin access_panel lo vería en su bandeja de /field, y el
             // mecanismo ya lo soporta sin cambios.
             'surfaces' => ['panel', 'field'],
+        ],
+        // Factura subida desde /field/invoice: campanita para quien recibe
+        // facturas (el correo lo manda App\Services\InvoiceSubmissionNotifier).
+        'invoice.submitted' => [
+            'permission' => 'receive_invoice_submissions',
+            'builder' => SubmittedNotificationBuilder::class,
+            'surfaces' => ['panel'],
         ],
     ];
 
