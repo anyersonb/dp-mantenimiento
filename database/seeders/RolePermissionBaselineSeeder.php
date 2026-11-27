@@ -37,7 +37,7 @@ use Spatie\Permission\PermissionRegistrar;
 class RolePermissionBaselineSeeder extends Seeder
 {
     /**
-     * Matriz esperada de 50 permisos × 7 roles. Debe coincidir siempre con
+     * Matriz esperada de permisos × 7 roles. Debe coincidir siempre con
      * `RolesAndPermissionsSeeder::run()` — si esa matriz cambia, actualizar
      * también acá.
      *
@@ -61,6 +61,7 @@ class RolePermissionBaselineSeeder extends Seeder
             'view_attachments', 'manage_attachments', 'delete_attachments',
             'view_trash_attachments', 'restore_attachments', 'force_delete_attachments',
             'view_field_reports', 'view_field_report_location',
+            'submit_invoice', 'receive_invoice_submissions',
         ],
         'responsable_mantenimiento' => [
             'view_fleet', 'manage_machines', 'view_costs', 'create_work_order',
@@ -78,11 +79,13 @@ class RolePermissionBaselineSeeder extends Seeder
         ],
         'personal_mantenimiento' => [
             'view_fleet', 'log_horometer', 'field_report',
+            'submit_invoice',
             'view_attachments',
         ],
         'taller' => [
             'view_fleet', 'view_costs', 'execute_work_order', 'log_horometer',
             'access_panel', 'view_field_reports',
+            'submit_invoice',
             'view_attachments',
         ],
         'gerencia' => [

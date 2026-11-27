@@ -71,6 +71,8 @@ return [
     'perm_manage_settings' => 'Manage settings',
     'perm_view_field_reports' => 'View field reports',
     'perm_view_field_report_location' => 'View location in field reports',
+    'perm_submit_invoice' => 'Upload invoices',
+    'perm_receive_invoice_submissions' => 'Receive uploaded invoices',
 
     // Trash (Batch A): view/restore/permanently delete, per resource.
     'perm_view_trash_machines' => 'View machines trash',
@@ -129,6 +131,8 @@ return [
     'perm_desc_manage_settings' => 'Edit the panel Settings (today, the parts tax rate). A new administrator permission, unrelated to any of the others.',
     'perm_desc_view_field_reports' => 'View the Field reports screen (what staff send from their phone) and get notified when a critical one comes in.',
     'perm_desc_view_field_report_location' => 'See the exact GPS location inside a field report (coordinates and map link) and who reported it. Without this permission the report still shows in full — machine, condition, notes, meter reading, reporter — just without that section: it is the operator\'s physical position, not a maintenance data point.',
+    'perm_desc_submit_invoice' => 'Upload from a phone the photos or PDF of an invoice ("Upload invoice" button in the field app). Administrators get a notice when one is uploaded.',
+    'perm_desc_receive_invoice_submissions' => 'Get an email and a bell notification for every uploaded invoice, and see the "Received invoices" screen to turn it into a work order or discard it.',
 
     // Trash (Batch A)
     'perm_desc_view_trash_machines' => 'View the machines trash (the ones sent to trash, not the ones marked inactive).',

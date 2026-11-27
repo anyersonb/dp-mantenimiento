@@ -40,6 +40,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage_settings',       // editar la Configuración del panel (tasa de impuesto, etc.)
             'view_field_reports',    // ver la pantalla de Reportes de campo (y recibir sus avisos)
             'view_field_report_location', // ver la ubicación GPS dentro de un reporte de campo
+            'submit_invoice',        // subir una factura desde la app de campo
+            'receive_invoice_submissions', // recibir el aviso de facturas subidas y ver "Facturas recibidas"
 
             // Papelera (Lote A) — ver papelera / restaurar / eliminar definitivamente,
             // granulares por recurso. Solo administrador (ver migración
@@ -81,11 +83,13 @@ class RolesAndPermissionsSeeder extends Seeder
             ],
             'personal_mantenimiento' => [
                 'view_fleet', 'log_horometer', 'field_report',
+                'submit_invoice',
                 'view_attachments',
             ],
             'taller' => [
                 'view_fleet', 'view_costs', 'execute_work_order', 'log_horometer',
                 'access_panel', 'view_field_reports',
+                'submit_invoice',
                 'view_attachments',
             ],
             'gerencia' => [

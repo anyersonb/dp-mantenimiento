@@ -71,6 +71,8 @@ return [
     'perm_manage_settings' => 'Gestionar configuración',
     'perm_view_field_reports' => 'Ver reportes de campo',
     'perm_view_field_report_location' => 'Ver ubicación en reportes de campo',
+    'perm_submit_invoice' => 'Subir facturas',
+    'perm_receive_invoice_submissions' => 'Recibir facturas subidas',
 
     // Papelera (Lote A): ver/restaurar/eliminar definitivamente, por recurso.
     'perm_view_trash_machines' => 'Ver papelera de máquinas',
@@ -129,6 +131,8 @@ return [
     'perm_desc_manage_settings' => 'Editar la Configuración del panel (hoy, la tasa de impuesto de repuestos). Es un permiso nuevo del administrador, sin relación con ninguno de los otros.',
     'perm_desc_view_field_reports' => 'Ver la pantalla de Reportes de campo (lo que envía el personal desde el celular) y recibir el aviso cuando llega uno crítico.',
     'perm_desc_view_field_report_location' => 'Ver la ubicación GPS exacta dentro de un reporte de campo (coordenadas y enlace al mapa) y quién la reportó. Sin este permiso el reporte se ve completo —máquina, estado, notas, lectura del medidor, reportero— pero sin esa sección: es la posición física del operario, no un dato de mantenimiento.',
+    'perm_desc_submit_invoice' => 'Subir desde el celular las fotos o el PDF de una factura (botón "Subir factura" en la app de campo). Al subirla, los administradores reciben un aviso.',
+    'perm_desc_receive_invoice_submissions' => 'Recibir por correo y en la campanita el aviso de cada factura subida, y ver la pantalla "Facturas recibidas" para convertirla en orden de trabajo o descartarla.',
 
     // Papelera (Lote A)
     'perm_desc_view_trash_machines' => 'Ver la papelera de máquinas (las que se mandaron a la papelera, no las que están inactivas).',
