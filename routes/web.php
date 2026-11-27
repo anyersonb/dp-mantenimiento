@@ -5,11 +5,13 @@ use App\Exports\FleetExport;
 use App\Http\Middleware\SetLocale;
 use App\Livewire\Field\ForemanBoard;
 use App\Livewire\Field\FuelLog;
+use App\Livewire\Field\InvoiceForm;
 use App\Livewire\Field\Home as FieldHome;
 use App\Livewire\Field\Login as FieldLogin;
 use App\Livewire\Field\NotificationsInbox;
 use App\Livewire\Field\ReportForm;
 use App\Models\FleetAttachment;
+use App\Models\InvoiceSubmissionFile;
 use App\Models\Machine;
 use App\Models\Quote;
 use App\Models\WorkOrderAttachment;
@@ -165,6 +167,25 @@ Route::middleware(['auth', SetLocale::class])->group(function () {
         return Storage::disk('local')->response($path, $downloadName);
     })->whereNumber('index')->name('fleet-attachments.documents.download');
 
+    /*
+     * Archivos de las facturas subidas desde campo (InvoiceSubmission). Viven
+     * en disk('local') (privado); esta es la unica forma de verlos. {file} es
+     * route model binding (jamas un path del cliente). Solo quien recibe las
+     * facturas o quien puede crear OT (la convierte) puede abrirlos: el
+     * propio mecanico que las subio NO necesita volver a verlas.
+     */
+    Route::get('/invoice-files/{file}/archivo', function (InvoiceSubmissionFile $file) {
+        $user = Auth::user();
+
+        abort_unless($user && ($user->can('receive_invoice_submissions') || $user->can('create_work_order')), 403);
+        abort_if(blank($file->path) || ! Storage::disk('local')->exists($file->path), 404);
+
+        $response = Storage::disk('local')->response($file->path, $file->original_name ?: basename($file->path));
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+
+        return $response;
+    })->name('invoice-files.download');
+
     Route::get('/reports/fleet.pdf', function () {
         abort_unless(Auth::user()?->can('view_reports'), 403);
 
@@ -291,6 +312,7 @@ Route::middleware(['auth', SetLocale::class])->prefix('field')->name('field.')->
     Route::get('/', FieldHome::class)->name('home');
     Route::get('/fuel', FuelLog::class)->name('fuel');
     Route::get('/report', ReportForm::class)->name('report');
+    Route::get('/invoice', InvoiceForm::class)->name('invoice');
     Route::get('/foreman', ForemanBoard::class)->name('foreman');
     Route::get('/notifications', NotificationsInbox::class)->name('notifications');
 });
