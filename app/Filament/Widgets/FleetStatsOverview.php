@@ -27,7 +27,7 @@ class FleetStatsOverview extends BaseWidget
                 ->color('primary'),
 
             Stat::make(__('fleet.due_soon'), $dueSoon)
-                ->description(__('dashboard.within_100h'))
+                ->description(__('dashboard.within_alert_threshold'))
                 ->descriptionIcon('heroicon-m-clock')
                 ->color($dueSoon > 0 ? 'warning' : 'success'),
 

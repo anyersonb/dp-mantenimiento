@@ -203,7 +203,7 @@ class ReportForm extends Component
 
     public function render()
     {
-        return view('livewire.field.report-form')
+        return view('livewire.field.report-form', ['meterUnit' => $this->meterUnitForView()])
             ->layout('components.layouts.field', ['title' => __('field.report_title')]);
     }
 }

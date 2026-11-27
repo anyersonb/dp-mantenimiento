@@ -32,7 +32,11 @@ class ServiceAlertEngine
      */
     public static function evaluate(Machine $machine): bool
     {
-        if ($machine->remaining_hours === null || $machine->remaining_hours > Machine::ALERT_THRESHOLD) {
+        // Umbral POR MÁQUINA y en la unidad de su medidor. Una máquina en millas
+        // sin aviso configurado (null) no genera alerta: no hay número que cruzar.
+        $threshold = $machine->alertThreshold();
+
+        if ($machine->hourmeter_status === 'na' || $machine->remaining_hours === null || $threshold === null || $machine->remaining_hours > $threshold) {
             return false;
         }
 
@@ -51,7 +55,10 @@ class ServiceAlertEngine
             'type' => 'service',
             // E6-10: clave + parámetros, se renderiza en el idioma del que lee.
             'title' => LocalizedText::of('alerts.auto_title', ['machine' => $machine->id_code]),
-            'message' => LocalizedText::of('alerts.auto_message', [
+            // Las alertas guardan clave + parámetros (E6-10): las de horas siguen
+            // con la clave de siempre para no tocar las ya persistidas; las de
+            // millas tienen la suya.
+            'message' => LocalizedText::of($machine->isMiles() ? 'alerts.auto_message_miles' : 'alerts.auto_message', [
                 'machine' => $machine->id_code,
                 'hours' => $machine->remaining_hours,
             ]),

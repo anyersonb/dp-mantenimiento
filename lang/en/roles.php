@@ -56,7 +56,7 @@ return [
     'perm_manage_quotes' => 'Manage quotes',
     'perm_create_work_order' => 'Create work orders',
     'perm_execute_work_order' => 'Execute work orders',
-    'perm_log_horometer' => 'Log hour meter',
+    'perm_log_horometer' => 'Log hour meter / odometer',
     'perm_log_fuel' => 'Log fuel',
     'perm_field_report' => 'Field report',
     'perm_confirm_location' => 'Confirm location',
@@ -114,9 +114,9 @@ return [
     'perm_desc_manage_quotes' => 'Manage quotes. The quotes module is switched off at DP request, so today this permission opens no screen.',
     'perm_desc_create_work_order' => 'Open work orders, by hand or from a service alert. It does not include executing or closing them.',
     'perm_desc_execute_work_order' => 'Work the order and close it: add parts, fill in the checklist, upload attachments and mark it completed.',
-    'perm_desc_log_horometer' => 'Log hour meter readings (the machine hours). Today the reading is taken inside the field report, the foreman board and the fuel log, so this permission goes along with those three and on its own opens no screen.',
-    'perm_desc_log_fuel' => 'Log fuel from the phone ("Fuel" screen of the field app), with the machine hours in the same form.',
-    'perm_desc_field_report' => 'Send the field report from the phone: what condition the machine is in, findings and, if known, the hours reading.',
+    'perm_desc_log_horometer' => 'Log machine meter readings (hour meter or odometer, depending on how each machine is measured). Today the reading is taken inside the field report, the foreman board and the fuel log, so this permission goes along with those three and on its own opens no screen.',
+    'perm_desc_log_fuel' => 'Log fuel from the phone ("Fuel" screen of the field app), with the machine meter reading (hours or miles) in the same form.',
+    'perm_desc_field_report' => 'Send the field report from the phone: what condition the machine is in, findings and, if known, the meter reading (hours or miles).',
     'perm_desc_confirm_location' => 'Confirm from the phone which job site each machine is on (foreman board). It is what keeps the location current.',
     'perm_desc_move_fleet' => 'Move a machine from one job site to another from the panel, one at a time or several at once.',
     'perm_desc_view_reports' => 'Get into the reports centre and download the PDF and the Excel file. Seeing the figures of the cost report also requires "View costs".',
@@ -128,7 +128,7 @@ return [
     'perm_desc_receive_alerts_digest' => 'Receive the daily service-alert summary by email. It opens no screen: it only decides who gets that email.',
     'perm_desc_manage_settings' => 'Edit the panel Settings (today, the parts tax rate). A new administrator permission, unrelated to any of the others.',
     'perm_desc_view_field_reports' => 'View the Field reports screen (what staff send from their phone) and get notified when a critical one comes in.',
-    'perm_desc_view_field_report_location' => 'See the exact GPS location inside a field report (coordinates and map link) and who reported it. Without this permission the report still shows in full — machine, condition, notes, hour meter, reporter — just without that section: it is the operator\'s physical position, not a maintenance data point.',
+    'perm_desc_view_field_report_location' => 'See the exact GPS location inside a field report (coordinates and map link) and who reported it. Without this permission the report still shows in full — machine, condition, notes, meter reading, reporter — just without that section: it is the operator\'s physical position, not a maintenance data point.',
 
     // Trash (Batch A)
     'perm_desc_view_trash_machines' => 'View the machines trash (the ones sent to trash, not the ones marked inactive).',
@@ -166,9 +166,9 @@ return [
     // these seven ship translated into both languages.
     'role_desc_administrador' => 'Full access. Manages users, roles, machines, costs and reports, and is the only one who can delete a machine.',
     'role_desc_responsable_mantenimiento' => 'Plans maintenance: manages machines, opens work orders, sees costs and pulls the reports. Does not manage users and does not close orders in the shop.',
-    'role_desc_foreman' => 'Job site foreman. From the phone, confirms which site each machine is on, reports its condition and logs the hours.',
-    'role_desc_operador_cisterna' => 'Tanker operator. From the phone, logs fuel with the machine hours.',
-    'role_desc_personal_mantenimiento' => 'Maintenance staff in the field. From the phone, reports machine condition and logs the hours.',
+    'role_desc_foreman' => 'Job site foreman. From the phone, confirms which site each machine is on, reports its condition and logs the meter readings.',
+    'role_desc_operador_cisterna' => 'Tanker operator. From the phone, logs fuel with the machine meter reading.',
+    'role_desc_personal_mantenimiento' => 'Maintenance staff in the field. From the phone, reports machine condition and logs the meter readings.',
     'role_desc_taller' => 'Workshop. Executes and closes work orders — parts, checklist and attachments — and sees the cost of what it enters.',
     'role_desc_gerencia' => 'Management. Looks: fleet, costs and reports, and can move machines between job sites. Does not enter or close work.',
 ];

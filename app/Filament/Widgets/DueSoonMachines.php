@@ -25,8 +25,7 @@ class DueSoonMachines extends BaseWidget
             ->query(
                 Machine::query()
                     ->where('status', 'active')
-                    ->whereNotNull('remaining_hours')
-                    ->where('remaining_hours', '<=', Machine::ALERT_THRESHOLD)
+                    ->dueSoon()
                     ->orderBy('remaining_hours')
             )
             ->columns([
@@ -36,9 +35,9 @@ class DueSoonMachines extends BaseWidget
                 Tables\Columns\TextColumn::make('location.name')->label(__('fleet.location'))->badge()->color('gray')
                     ->formatStateUsing(fn ($state, Machine $record) => $record->location?->display_name ?? $state),
                 Tables\Columns\TextColumn::make('current_hours')->label(__('fleet.current_hours'))
-                    ->formatStateUsing(fn ($state) => $state !== null ? number_format($state).' h' : '—'),
+                    ->formatStateUsing(fn ($state, Machine $record) => $record->formatMeter($state)),
                 Tables\Columns\TextColumn::make('remaining_hours')->label(__('fleet.remaining_hours'))->badge()
-                    ->formatStateUsing(fn ($state) => number_format($state).' h')
+                    ->formatStateUsing(fn ($state, Machine $record) => $record->formatMeter($state))
                     ->color(fn ($state) => $state <= 0 ? 'danger' : 'warning'),
             ])
             ->paginated([10])

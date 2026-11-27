@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\AlertResource\Pages;
 use App\Models\Alert;
+use App\Models\Machine;
 use App\Models\WorkOrder;
 use App\Support\AccessControl;
 use Filament\Forms\Form;
@@ -91,7 +92,8 @@ class AlertResource extends Resource
                     ->label(__('alerts.title'))->wrap(),
                 Tables\Columns\TextColumn::make('remaining_hours')
                     ->label(__('fleet.remaining_hours'))->badge()
-                    ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state).' h')
+                    ->formatStateUsing(fn ($state, Alert $record) => $record->machine?->formatMeter($state)
+                        ?? ($state === null ? '—' : number_format($state).' '.Machine::suffixFor(null)))
                     ->color(fn ($state) => $state !== null && $state <= 0 ? 'danger' : 'warning')
                     ->sortable(),
                 Tables\Columns\TextColumn::make('status')
@@ -164,7 +166,13 @@ class AlertResource extends Resource
                         $workOrder = static::createWithFreeCode([
                             'machine_id' => $machine->id,
                             'type' => 'preventive',
-                            'service_tier' => $machine->service_interval_hours,
+                            // Máquina en millas: el tier se guarda con su unidad ("5000 mi")
+                            // porque `serviceTierLabel()` pone " h" a todo número pelado.
+                            // Es un valor fuera de las opciones fijas, como los tiers
+                            // libres tipo "750" que el form ya sabe editar.
+                            'service_tier' => $machine->isMiles()
+                                ? $machine->service_interval_hours.' mi'
+                                : $machine->service_interval_hours,
                             'status' => 'open',
                             'priority' => $record->type === 'service' && $record->remaining_hours !== null && $record->remaining_hours <= 0
                                 ? 'urgent'

@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\MachineResource\RelationManagers;
 
+use App\Models\HorometerReading;
+use App\Models\Machine;
 use App\Rules\CoherentHorometerReading;
 use Filament\Forms;
 use Filament\Forms\Form;
@@ -10,6 +12,8 @@ use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\HtmlString;
+use Spatie\Activitylog\Models\Activity;
 
 class ReadingsRelationManager extends RelationManager
 {
@@ -19,7 +23,7 @@ class ReadingsRelationManager extends RelationManager
 
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
-        return __('fleet.horometer_history');
+        return __($ownerRecord instanceof Machine && $ownerRecord->isMiles() ? 'fleet.odometer_history' : 'fleet.horometer_history');
     }
 
     /**
@@ -42,7 +46,11 @@ class ReadingsRelationManager extends RelationManager
     public function form(Form $form): Form
     {
         return $form->schema([
-            Forms\Components\TextInput::make('hours')->label(__('fleet.hours'))->numeric()->minValue(0)->required()->suffix('h')
+            Forms\Components\TextInput::make('hours')
+                ->label(fn () => __($this->getOwnerRecord()->isMiles() ? 'fleet.miles' : 'fleet.hours'))
+                ->numeric()->minValue(0)->required()
+                // Una lectura vieja que se edita conserva SU unidad; una nueva usa la de la máquina.
+                ->suffix(fn (?Model $record) => Machine::suffixFor($record?->unit ?? $this->getOwnerRecord()->meterUnit()))
                 // Hallazgo E6-03: este camino no tenía NINGUNA validación de
                 // coherencia, así que aceptaba un horómetro que baja con el
                 // tiempo. La regla es la MISMA que usan los tres componentes de
@@ -71,17 +79,59 @@ class ReadingsRelationManager extends RelationManager
         return $table
             ->columns([
                 Tables\Columns\TextColumn::make('read_at')->label(__('fleet.read_at'))->date()->sortable(),
-                Tables\Columns\TextColumn::make('hours')->label(__('fleet.hours'))->numeric()->sortable()
-                    ->formatStateUsing(fn ($state) => number_format($state).' h'),
+                // Cada lectura se rotula con la unidad en que se tomó, no con la actual de la máquina.
+                Tables\Columns\TextColumn::make('hours')
+                    ->label(__('fleet.reading_value'))
+                    ->numeric()->sortable()
+                    ->formatStateUsing(fn ($state, HorometerReading $record) => $record->formatted()),
                 Tables\Columns\TextColumn::make('source')->label(__('fleet.source'))->badge(),
                 Tables\Columns\TextColumn::make('gallons')->label(__('fleet.gallons'))
                     ->formatStateUsing(fn ($state) => $state ? number_format($state, 1).' gal' : '—'),
                 Tables\Columns\IconColumn::make('verified')->label(__('fleet.verified'))->boolean(),
                 Tables\Columns\TextColumn::make('note')->label(__('fleet.note'))->wrap()->toggleable(),
             ])
+            ->description(fn () => $this->replacementHistory())
             ->defaultSort('read_at', 'desc')
             ->headerActions([Tables\Actions\CreateAction::make()])
             ->actions([Tables\Actions\EditAction::make(), Tables\Actions\DeleteAction::make()]);
+    }
+
+    /**
+     * Los reemplazos de medidor NO se guardan como lecturas: la frontera de
+     * escala es una fecha y una lectura insertada el día del reemplazo se
+     * mezclaría con la escala nueva. Se ven acá, tomados del evento de la
+     * bitácora: último valor del medidor viejo y valor inicial del nuevo, cada
+     * uno en su unidad.
+     */
+    protected function replacementHistory(): ?HtmlString
+    {
+        $machine = $this->getOwnerRecord();
+
+        $events = Activity::query()
+            ->where('subject_type', $machine->getMorphClass())
+            ->where('subject_id', $machine->getKey())
+            ->where('event', 'hourmeter_replaced')
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        if ($events->isEmpty()) {
+            return null;
+        }
+
+        $lines = $events->map(function (Activity $event) {
+            $p = $event->properties;
+            $oldUnit = $p['old_unit'] ?? Machine::UNIT_HOURS;
+            $newUnit = $p['new_unit'] ?? $oldUnit;
+
+            return e(__('fleet.replacement_history_line', [
+                'date' => $event->created_at?->toDateString() ?? '—',
+                'old' => number_format((int) ($p['old_final_hours'] ?? 0)).' '.Machine::suffixFor($oldUnit),
+                'new' => number_format((int) ($p['new_initial_hours'] ?? 0)).' '.Machine::suffixFor($newUnit),
+            ]));
+        });
+
+        return new HtmlString(e(__('fleet.replacement_history_title')).':<br>'.$lines->implode('<br>'));
     }
 
     /* ----------------------------------------------------------------- *

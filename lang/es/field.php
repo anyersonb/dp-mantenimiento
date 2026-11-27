@@ -35,8 +35,8 @@ return [
     'machine_search_placeholder' => 'Escribe el ID de la máquina…',
     'machine_change' => 'Cambiar',
     'validation_required_machine' => 'Selecciona una máquina.',
-    'hours_regressive' => 'La lectura (:hours h) es menor a la última registrada (:current h). Verifica el valor antes de enviar.',
-    'hours_above_next' => 'La lectura (:hours h) es mayor que una posterior ya registrada (:next h). El horómetro no puede bajar con el tiempo: revisa la fecha o el valor.',
+    'hours_regressive' => 'La lectura (:hours :unit) es menor a la última registrada (:current :unit). Verifica el valor antes de enviar.',
+    'hours_above_next' => 'La lectura (:hours :unit) es mayor que una posterior ya registrada (:next :unit). El medidor no puede bajar con el tiempo: revisa la fecha o el valor.',
 
     // Geolocalización
     'geolocation_capturing' => 'Obteniendo tu ubicación…',
@@ -49,7 +49,8 @@ return [
     // Combustible
     'fuel_title' => 'Registrar combustible',
     'fuel_gallons' => 'Galones',
-    'fuel_hours' => 'Lectura de horómetro',
+    'fuel_hours' => 'Lectura de horómetro (h)',
+    'fuel_miles' => 'Lectura de odómetro (mi)',
     'fuel_note' => 'Nota (opcional)',
     'fuel_note_placeholder' => 'Algo que quieras mencionar…',
     'fuel_submit' => 'Guardar',
@@ -65,7 +66,8 @@ return [
     'report_condition_ok' => 'OK',
     'report_condition_attention' => 'Requiere atención',
     'report_condition_critical' => 'Crítico',
-    'report_hours' => 'Lectura de horómetro (opcional)',
+    'report_hours' => 'Lectura de horómetro (h, opcional)',
+    'report_miles' => 'Lectura de odómetro (mi, opcional)',
     'report_notes' => 'Notas',
     'report_submit' => 'Enviar reporte',
     'report_success' => 'Reporte enviado ✓',
@@ -78,7 +80,8 @@ return [
     'foreman_my_machines' => 'Máquinas en mi obra',
     'foreman_no_machines' => 'Aún no hay máquinas asignadas a esta obra.',
     'foreman_new_location' => 'Ubicación',
-    'foreman_hours' => 'Lectura de horómetro (opcional)',
+    'foreman_hours' => 'Lectura de horómetro (h, opcional)',
+    'foreman_miles' => 'Lectura de odómetro (mi, opcional)',
     'foreman_submit' => 'Actualizar',
     'foreman_success' => 'Actualizado ✓',
 ];

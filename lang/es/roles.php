@@ -56,7 +56,7 @@ return [
     'perm_manage_quotes' => 'Gestionar cotizaciones',
     'perm_create_work_order' => 'Crear órdenes de trabajo',
     'perm_execute_work_order' => 'Ejecutar órdenes de trabajo',
-    'perm_log_horometer' => 'Registrar horómetro',
+    'perm_log_horometer' => 'Registrar horómetro/odómetro',
     'perm_log_fuel' => 'Registrar combustible',
     'perm_field_report' => 'Reporte de campo',
     'perm_confirm_location' => 'Confirmar ubicación',
@@ -114,9 +114,9 @@ return [
     'perm_desc_manage_quotes' => 'Gestionar cotizaciones. El módulo de cotizaciones está apagado a pedido de DP, así que hoy este permiso no abre ninguna pantalla.',
     'perm_desc_create_work_order' => 'Abrir órdenes de trabajo, a mano o desde una alerta de servicio. No incluye ejecutarlas ni cerrarlas.',
     'perm_desc_execute_work_order' => 'Trabajar la orden y cerrarla: cargar repuestos, completar el checklist, subir adjuntos y marcarla como completada.',
-    'perm_desc_log_horometer' => 'Registrar lecturas del horómetro (hour meter). Hoy la lectura se toma dentro del reporte de campo, del tablero del capataz y de la carga de combustible, así que este permiso acompaña a esos tres y por sí solo no abre ninguna pantalla.',
-    'perm_desc_log_fuel' => 'Cargar combustible desde el celular (pantalla "Combustible" de la aplicación de campo), con las horas de la máquina en el mismo formulario.',
-    'perm_desc_field_report' => 'Enviar el reporte de campo desde el celular: en qué estado está la máquina, novedades y, si la sabe, la lectura de horas.',
+    'perm_desc_log_horometer' => 'Registrar lecturas del medidor de la máquina (horómetro u odómetro, según cómo se mida cada una). Hoy la lectura se toma dentro del reporte de campo, del tablero del capataz y de la carga de combustible, así que este permiso acompaña a esos tres y por sí solo no abre ninguna pantalla.',
+    'perm_desc_log_fuel' => 'Cargar combustible desde el celular (pantalla "Combustible" de la aplicación de campo), con la lectura del medidor de la máquina (horas o millas) en el mismo formulario.',
+    'perm_desc_field_report' => 'Enviar el reporte de campo desde el celular: en qué estado está la máquina, novedades y, si la sabe, la lectura del medidor (horas o millas).',
     'perm_desc_confirm_location' => 'Confirmar desde el celular en qué obra está cada máquina (tablero del capataz). Es lo que mantiene la ubicación al día.',
     'perm_desc_move_fleet' => 'Mover una máquina de una obra a otra desde el panel, de a una o de a varias.',
     'perm_desc_view_reports' => 'Entrar al centro de reportes y descargar el PDF y el Excel. Ver los importes del reporte de costos exige además "Ver costos".',
@@ -128,7 +128,7 @@ return [
     'perm_desc_receive_alerts_digest' => 'Recibir por correo el resumen diario de alertas de servicio. No abre ninguna pantalla: solo decide a quién le llega ese correo.',
     'perm_desc_manage_settings' => 'Editar la Configuración del panel (hoy, la tasa de impuesto de repuestos). Es un permiso nuevo del administrador, sin relación con ninguno de los otros.',
     'perm_desc_view_field_reports' => 'Ver la pantalla de Reportes de campo (lo que envía el personal desde el celular) y recibir el aviso cuando llega uno crítico.',
-    'perm_desc_view_field_report_location' => 'Ver la ubicación GPS exacta dentro de un reporte de campo (coordenadas y enlace al mapa) y quién la reportó. Sin este permiso el reporte se ve completo —máquina, estado, notas, horómetro, reportero— pero sin esa sección: es la posición física del operario, no un dato de mantenimiento.',
+    'perm_desc_view_field_report_location' => 'Ver la ubicación GPS exacta dentro de un reporte de campo (coordenadas y enlace al mapa) y quién la reportó. Sin este permiso el reporte se ve completo —máquina, estado, notas, lectura del medidor, reportero— pero sin esa sección: es la posición física del operario, no un dato de mantenimiento.',
 
     // Papelera (Lote A)
     'perm_desc_view_trash_machines' => 'Ver la papelera de máquinas (las que se mandaron a la papelera, no las que están inactivas).',
@@ -167,9 +167,9 @@ return [
     // el formulario; estos siete la traen traducida a los dos idiomas.
     'role_desc_administrador' => 'Acceso total. Administra usuarios, roles, máquinas, costos y reportes, y es el único que puede borrar una máquina.',
     'role_desc_responsable_mantenimiento' => 'Planifica el mantenimiento: administra las máquinas, abre órdenes de trabajo, ve los costos y saca los reportes. No administra usuarios ni cierra órdenes en el taller.',
-    'role_desc_foreman' => 'Capataz de obra. Desde el celular confirma en qué obra está cada máquina, reporta su estado y registra las horas.',
-    'role_desc_operador_cisterna' => 'Operador de la cisterna. Desde el celular registra las cargas de combustible con las horas de la máquina.',
-    'role_desc_personal_mantenimiento' => 'Personal de mantenimiento en campo. Desde el celular reporta el estado de las máquinas y registra las horas.',
+    'role_desc_foreman' => 'Capataz de obra. Desde el celular confirma en qué obra está cada máquina, reporta su estado y registra las lecturas del medidor.',
+    'role_desc_operador_cisterna' => 'Operador de la cisterna. Desde el celular registra las cargas de combustible con la lectura del medidor de la máquina.',
+    'role_desc_personal_mantenimiento' => 'Personal de mantenimiento en campo. Desde el celular reporta el estado de las máquinas y registra las lecturas del medidor.',
     'role_desc_taller' => 'Taller. Ejecuta y cierra las órdenes de trabajo —repuestos, checklist y adjuntos— y ve los costos de lo que carga.',
     'role_desc_gerencia' => 'Gerencia. Mira: flota, costos y reportes, y puede mover máquinas de obra. No carga ni cierra trabajo.',
 ];

@@ -36,7 +36,7 @@ return [
     'subject_machine' => 'Máquina',
     'subject_work_order' => 'Orden de trabajo',
     'subject_role' => 'Rol',
-    'subject_horometer_reading' => 'Lectura de horómetro',
+    'subject_horometer_reading' => 'Lectura del medidor',
     'subject_id' => 'Registro #',
     'changes' => 'Cambios',
     'properties' => 'Detalle',
@@ -49,7 +49,7 @@ return [
     'event_deleted' => 'Eliminado',
     'event_approved' => 'Aprobado',
     'event_imported' => 'Importado',
-    'event_hourmeter_replaced' => 'Reemplazo de horómetro',
+    'event_hourmeter_replaced' => 'Reemplazo de medidor',
     'event_location_moved' => 'Máquina movida',
     'event_location_confirmed' => 'Ubicación confirmada',
 
@@ -111,9 +111,9 @@ return [
     'user_password_generated_log' => 'Se generó una clave nueva para :user',
     'role_deleted_log' => 'Se borró el rol :role y se movieron :count usuario(s)',
 
-    'import_duplicate_row' => ':machine aparece más de una vez en el reporte: se toma la lectura de :kept_hours h del :kept_date y se descarta la de :dropped_hours h del :dropped_date. Revisá el archivo con el cliente.',
-    'import_incoherent_reading' => ':machine: la lectura de :hours h del :date contradice el historial (:reason). La lectura NO se cargó; el resto de la fila sí.',
-    'import_stale_reading' => ':machine: el reporte trae :report_hours h del :report_date, más viejo que las :kept_hours h que ya tenía la máquina. Se conservan las :kept_hours h y las restantes se recalculan desde el ancla del reporte.',
+    'import_duplicate_row' => ':machine aparece más de una vez en el reporte: se toma la lectura de :kept_hours :unit del :kept_date y se descarta la de :dropped_hours :unit del :dropped_date. Revisá el archivo con el cliente.',
+    'import_incoherent_reading' => ':machine: la lectura de :hours :unit del :date contradice el historial (:reason). La lectura NO se cargó; el resto de la fila sí.',
+    'import_stale_reading' => ':machine: el reporte trae :report_hours :unit del :report_date, más viejo que las :kept_hours :unit que ya tenía la máquina. Se conservan las :kept_hours :unit y las restantes se recalculan desde el ancla del reporte.',
 
     /*
      * Avisos del importador. Estaban escritos en español fijo dentro de
@@ -152,4 +152,14 @@ return [
     'trash_force_delete_confirm_mismatch' => 'El texto no coincide. No se eliminó nada.',
     'trash_force_delete_bulk_confirm_label' => 'Escribí :count para confirmar',
     'trash_force_delete_bulk_confirm_help' => 'Teclea la cantidad de registros seleccionados para habilitar el borrado definitivo de todos.',
+
+    // Reemplazo de medidor con unidad (las claves ya guardadas no cambian)
+    'odometer_replaced_log' => 'Reemplazo de odómetro en :machine: :old mi (viejo) -> :new mi (nuevo)',
+    'meter_replaced_hours_to_miles_log' => 'Reemplazo de medidor en :machine, ahora en millas: :old h (viejo, en horas) -> :new mi (nuevo)',
+    'meter_replaced_miles_to_hours_log' => 'Reemplazo de medidor en :machine, ahora en horas: :old mi (viejo, en millas) -> :new h (nuevo)',
+
+    // Importador PM: la unidad de la celda tiene que ser la de la máquina
+    'import_unit_name_hours' => 'horas',
+    'import_unit_name_miles' => 'millas',
+    'import_unit_mismatch' => ':machine (fila :row): el reporte trae ":raw" en :found, pero esta máquina se mide en :expected. La fila NO se cargó: las unidades nunca se convierten. Si la unidad de la máquina está mal, corrígela en su ficha y vuelve a importar.',
 ];

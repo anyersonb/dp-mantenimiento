@@ -9,7 +9,7 @@
         </div>
     @else
         <form wire:submit="save" class="field-card">
-            <label>{{ __('field.machine_search_label') }}</label>
+            <label for="machine-search">{{ __('field.machine_search_label') }}</label>
 
             @if ($machineId)
                 <div class="selected-machine">
@@ -17,7 +17,7 @@
                     <button type="button" wire:click="clearMachine">{{ __('field.machine_change') }}</button>
                 </div>
             @else
-                <input type="text" wire:model.live.debounce.300ms="search"
+                <input id="machine-search" type="text" wire:model.live.debounce.300ms="search"
                        placeholder="{{ __('field.machine_search_placeholder') }}" inputmode="text">
                 @if (count($machineResults))
                     <div class="machine-list">
@@ -38,7 +38,7 @@
             </select>
             @error('locationId') <div class="error-msg">{{ $message }}</div> @enderror
 
-            <label for="hours">{{ __('field.foreman_hours') }}</label>
+            <label for="hours">{{ __($meterUnit === 'miles' ? 'field.foreman_miles' : 'field.foreman_hours') }}</label>
             <input id="hours" type="number" step="1" min="0" inputmode="numeric" wire:model="hours">
             @error('hours') <div class="error-msg">{{ $message }}</div> @enderror
 

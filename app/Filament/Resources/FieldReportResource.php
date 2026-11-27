@@ -4,6 +4,7 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\FieldReportResource\Pages;
 use App\Models\FieldReport;
+use App\Models\Machine;
 use App\Support\AccessControl;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Form;
@@ -157,7 +158,8 @@ class FieldReportResource extends Resource
                     ->searchable(),
                 Tables\Columns\TextColumn::make('hours')
                     ->label(__('field_reports.column_hours'))
-                    ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state).' h')
+                    ->formatStateUsing(fn ($state, FieldReport $record) => $record->machine?->formatMeter($state)
+                        ?? ($state === null ? '—' : number_format($state).' '.Machine::suffixFor(null)))
                     ->sortable(),
                 Tables\Columns\TextColumn::make('location_status')
                     ->label(__('field_reports.column_location_status'))
@@ -218,7 +220,8 @@ class FieldReportResource extends Resource
                                 InfolistComponents\TextEntry::make('reporter.name')->label(__('field_reports.column_reporter'))->placeholder('—'),
                                 InfolistComponents\TextEntry::make('hours')
                                     ->label(__('field_reports.column_hours'))
-                                    ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state).' h'),
+                                    ->formatStateUsing(fn ($state, FieldReport $record) => $record->machine?->formatMeter($state)
+                                        ?? ($state === null ? '—' : number_format($state).' '.Machine::suffixFor(null))),
                                 InfolistComponents\TextEntry::make('created_at')->label(__('field_reports.column_date'))->dateTime(),
                                 InfolistComponents\TextEntry::make('notes')
                                     ->label(__('field_reports.detail_notes'))

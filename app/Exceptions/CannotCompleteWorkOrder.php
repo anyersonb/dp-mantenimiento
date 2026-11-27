@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\Models\Machine;
 use App\Models\WorkOrder;
 use RuntimeException;
 
@@ -40,6 +41,7 @@ class CannotCompleteWorkOrder extends RuntimeException
         return new self($workOrder, __('wo.cannot_complete_incoherent_hours_body', [
             'machine' => $workOrder->machine?->id_code ?? '—',
             'hours' => $hours,
+            'unit' => $workOrder->machine?->meterSuffix() ?? Machine::suffixFor(null),
             'reason' => $motivo,
         ]));
     }

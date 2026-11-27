@@ -79,7 +79,7 @@ class FuelLog extends Component
 
         $this->machineId = $machine->id;
         $this->machineLabel = $machine->id_code.($machine->current_hours !== null
-            ? ' ('.number_format($machine->current_hours).' h)'
+            ? ' ('.$machine->formatMeter($machine->current_hours).')'
             : '');
         $this->search = '';
         $this->machineResults = [];
@@ -172,7 +172,7 @@ class FuelLog extends Component
 
     public function render()
     {
-        return view('livewire.field.fuel-log')
+        return view('livewire.field.fuel-log', ['meterUnit' => $this->meterUnitForView()])
             ->layout('components.layouts.field', ['title' => __('field.fuel_title')]);
     }
 }

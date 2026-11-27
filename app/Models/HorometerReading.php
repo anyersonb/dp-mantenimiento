@@ -56,6 +56,22 @@ class HorometerReading extends Model
             ->dontSubmitEmptyLogs();
     }
 
+    /**
+     * Unidad EN QUE SE TOMÓ la lectura ('hours' | 'miles'), sellada al crearla.
+     * Nunca la unidad actual de la máquina: tras un cambio de medidor el
+     * historial conserva cada lectura en su propia unidad.
+     */
+    public function unit(): string
+    {
+        return $this->unit === Machine::UNIT_MILES ? Machine::UNIT_MILES : Machine::UNIT_HOURS;
+    }
+
+    /** "11,283 h" / "11,283 mi" según la unidad de la lectura. */
+    public function formatted(): string
+    {
+        return number_format((int) $this->hours).' '.Machine::suffixFor($this->unit());
+    }
+
     public function machine(): BelongsTo
     {
         return $this->belongsTo(Machine::class);

@@ -38,7 +38,7 @@
                 <th>{{ __('fleet.make') }}</th>
                 <th>{{ __('fleet.model') }}</th>
                 <th>{{ __('fleet.location') }}</th>
-                <th class="text-right">{{ __('fleet.current_hours') }}</th>
+                <th class="text-right">{{ __('fleet.current_reading') }}</th>
                 <th class="text-right">{{ __('fleet.remaining_hours') }}</th>
                 <th>{{ __('fleet.status') }}</th>
                 @if($includeCosts)
@@ -55,8 +55,8 @@
                     <td>{{ $machine->make?->name }}</td>
                     <td>{{ $machine->model }}</td>
                     <td>{{ $machine->location?->display_name }}</td>
-                    <td class="text-right">{{ $machine->current_hours !== null ? number_format($machine->current_hours).' h' : '—' }}</td>
-                    <td class="text-right">{{ $machine->computed_remaining_hours !== null ? number_format($machine->computed_remaining_hours).' h' : '—' }}</td>
+                    <td class="text-right">{{ $machine->formatMeter($machine->current_hours) }}</td>
+                    <td class="text-right">{{ $machine->formatMeter($machine->computed_remaining_hours) }}</td>
                     <td>
                         <span class="badge badge-{{ match($machine->service_status) {
                             'overdue' => 'danger',

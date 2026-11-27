@@ -48,6 +48,9 @@ class CoherentHorometerReading implements ValidationRule
      * Devuelve `null` si la lectura es coherente, o `['key' => ..., 'params' => [...]]`
      * con el mensaje que corresponde. Es el único lugar donde se decide.
      *
+     * Los parámetros incluyen `unit` (sufijo de la unidad del medidor de la
+     * máquina: "h" o "mi") porque una máquina puede medirse en horas o en millas.
+     *
      * @return array{key: string, params: array<string, int|string>}|null
      */
     public static function problem(
@@ -65,7 +68,7 @@ class CoherentHorometerReading implements ValidationRule
             if ($machine->current_hours !== null && $hours < $machine->current_hours) {
                 return [
                     'key' => 'field.hours_regressive',
-                    'params' => ['hours' => $hours, 'current' => $machine->current_hours],
+                    'params' => ['hours' => $hours, 'current' => $machine->current_hours, 'unit' => $machine->meterSuffix()],
                 ];
             }
 
@@ -74,6 +77,8 @@ class CoherentHorometerReading implements ValidationRule
 
         // --- Con fecha: tiene que encajar entre sus vecinas. ---
         $vecinas = $machine->readings()
+            // Solo la unidad vigente (ver Machine::computeHoursFromReadings()).
+            ->where('unit', $machine->meterUnit())
             ->when($ignoreReadingId, fn ($q) => $q->where('id', '!=', $ignoreReadingId))
             ->when(
                 $machine->hours_scale_since,
@@ -85,7 +90,7 @@ class CoherentHorometerReading implements ValidationRule
         if ($anteriorMasAlta !== null && $hours < $anteriorMasAlta) {
             return [
                 'key' => 'field.hours_regressive',
-                'params' => ['hours' => $hours, 'current' => (int) $anteriorMasAlta],
+                'params' => ['hours' => $hours, 'current' => (int) $anteriorMasAlta, 'unit' => $machine->meterSuffix()],
             ];
         }
 
@@ -94,7 +99,7 @@ class CoherentHorometerReading implements ValidationRule
         if ($siguienteMasBaja !== null && $hours > $siguienteMasBaja) {
             return [
                 'key' => 'field.hours_above_next',
-                'params' => ['hours' => $hours, 'next' => (int) $siguienteMasBaja],
+                'params' => ['hours' => $hours, 'next' => (int) $siguienteMasBaja, 'unit' => $machine->meterSuffix()],
             ];
         }
 

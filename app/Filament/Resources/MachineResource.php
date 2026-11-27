@@ -12,8 +12,11 @@ use App\Rules\UniqueSlugFrom;
 use App\Services\HourmeterReplacementService;
 use App\Support\AccessControl;
 use App\Support\LocalizedText;
+use Closure;
 use Filament\Forms;
 use Filament\Forms\Form;
+use Filament\Forms\Get;
+use Filament\Forms\Set;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables;
@@ -210,7 +213,7 @@ class MachineResource extends Resource
      */
     public static function getNavigationBadge(): ?string
     {
-        // muestra cuántas máquinas están próximas a servicio (<=100h)
+        // muestra cuántas máquinas están dentro de su aviso de servicio (umbral por máquina)
         $count = static::getModel()::where('status', 'active')->get()
             ->filter(fn (Machine $m) => $m->is_due_soon)->count();
 
@@ -258,7 +261,7 @@ class MachineResource extends Resource
                             // se corrige acá porque se despliega junto.
                             Forms\Components\TextInput::make('name')->required()
                                 ->live(onBlur: true)
-                                ->afterStateUpdated(fn ($state, Forms\Set $set) => $set('slug', Str::slug((string) $state)))
+                                ->afterStateUpdated(fn ($state, Set $set) => $set('slug', Str::slug((string) $state)))
                                 ->rule(new UniqueSlugFrom('makes')),
                             Forms\Components\Hidden::make('slug'),
                         ]),
@@ -299,26 +302,98 @@ class MachineResource extends Resource
                         ->label(__('fleet.hourmeter_status'))
                         ->required()
                         ->options([
-                            'ok' => 'OK',
+                            'ok' => __('fleet.hm_ok'),
                             'broken' => __('fleet.hm_broken'),
                             'no_info' => __('fleet.hm_no_info'),
                             'replaced' => __('fleet.hm_replaced'),
-                        ])->default('ok'),
+                            'na' => __('fleet.hm_na'),
+                        ])
+                        // A forged value gives a validation error, not a 500 against the enum.
+                        ->in(['ok', 'broken', 'no_info', 'replaced', 'na'])
+                        ->default('ok'),
+                    // UNA unidad por máquina. Se bloquea cuando ya hay lecturas o
+                    // valores del medidor: cambiarla mezclaría escalas (el camino
+                    // para eso es "Registrar reemplazo de medidor", que inicia una
+                    // escala nueva). La barrera real es MachineObserver::saving().
+                    Forms\Components\Select::make('meter_unit')
+                        ->label(__('fleet.meter_unit'))
+                        ->required()
+                        ->options([
+                            Machine::UNIT_HOURS => __('fleet.meter_unit_hours'),
+                            Machine::UNIT_MILES => __('fleet.meter_unit_miles'),
+                        ])
+                        ->default(Machine::UNIT_HOURS)
+                        // Un valor forjado da error de validación, no un 500 contra el enum.
+                        ->in(Machine::METER_UNITS)
+                        ->live()
+                        ->disabled(fn (?Machine $record) => $record?->hasMeterHistory() ?? false)
+                        ->dehydrated(fn (?Machine $record) => ! ($record?->hasMeterHistory() ?? false))
+                        ->helperText(fn (?Machine $record) => ($record?->hasMeterHistory() ?? false)
+                            ? __('fleet.meter_unit_locked')
+                            : __('fleet.meter_unit_help'))
+                        ->rules([
+                            fn (?Machine $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record) {
+                                if ($record?->exists && $value !== $record->meter_unit && $record->hasMeterHistory()) {
+                                    $fail(__('fleet.meter_unit_locked'));
+                                }
+                            },
+                        ])
+                        // El intervalo arranca en 500 SOLO para horas. Al elegir millas
+                        // se vacían intervalo y aviso: 500 millas heredadas del default
+                        // de horas serían un dato inventado.
+                        ->afterStateUpdated(function (?string $state, Set $set) {
+                            $set('service_interval_hours', $state === Machine::UNIT_MILES ? null : 500);
+                            $set('alert_threshold', null);
+                        }),
                     Forms\Components\TextInput::make('hours_adjustment')
-                        ->label(__('fleet.hours_adjustment'))->numeric()->default(0),
+                        ->label(fn (Get $get) => __($get('meter_unit') === Machine::UNIT_MILES ? 'fleet.miles_adjustment' : 'fleet.hours_adjustment'))
+                        ->numeric()->default(0),
                     Forms\Components\TextInput::make('current_hours')
-                        ->label(__('fleet.current_hours'))->numeric()->minValue(0)->suffix('h'),
+                        ->label(fn (Get $get) => __($get('meter_unit') === Machine::UNIT_MILES ? 'fleet.current_miles' : 'fleet.current_hours'))
+                        ->numeric()->minValue(0)
+                        ->suffix(fn (Get $get) => Machine::suffixFor($get('meter_unit'))),
                     Forms\Components\DatePicker::make('current_hours_date')
                         ->label(__('fleet.current_hours_date')),
                     Forms\Components\TextInput::make('service_interval_hours')
-                        ->label(__('fleet.service_interval'))->numeric()->minValue(0)->default(500)->suffix('h'),
+                        ->label(__('fleet.service_interval'))
+                        ->numeric()
+                        ->required(fn (Get $get) => $get('meter_unit') === Machine::UNIT_MILES)
+                        ->minValue(fn (Get $get) => $get('meter_unit') === Machine::UNIT_MILES ? 1 : 0)
+                        ->default(500)
+                        ->suffix(fn (Get $get) => Machine::suffixFor($get('meter_unit'))),
+                    // Aviso anticipado por máquina. Horas: vacío = 100 (el valor de
+                    // siempre). Millas: obligatorio, sin default.
+                    Forms\Components\TextInput::make('alert_threshold')
+                        ->label(__('fleet.alert_threshold'))
+                        ->integer()
+                        ->required(fn (Get $get) => $get('meter_unit') === Machine::UNIT_MILES)
+                        ->minValue(1)
+                        ->maxValue(Machine::UNSIGNED_INT_MAX)
+                        // Estrictamente menor que el intervalo de servicio.
+                        ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get) {
+                            $interval = $get('service_interval_hours');
+
+                            if (filled($value) && filled($interval) && (int) $value >= (int) $interval) {
+                                $fail(__('fleet.alert_threshold_lt_interval'));
+                            }
+                        })
+                        ->placeholder(fn (Get $get) => $get('meter_unit') === Machine::UNIT_MILES
+                            ? null
+                            : (string) Machine::DEFAULT_ALERT_THRESHOLD_HOURS)
+                        ->suffix(fn (Get $get) => Machine::suffixFor($get('meter_unit')))
+                        ->helperText(fn (Get $get) => $get('meter_unit') === Machine::UNIT_MILES
+                            ? __('fleet.alert_threshold_help_miles')
+                            : __('fleet.alert_threshold_help_hours', ['default' => Machine::DEFAULT_ALERT_THRESHOLD_HOURS])),
                     Forms\Components\TextInput::make('last_service_hours')
-                        ->label(__('fleet.last_service_hours'))->numeric()->minValue(0)->suffix('h'),
+                        ->label(fn (Get $get) => __($get('meter_unit') === Machine::UNIT_MILES ? 'fleet.last_service_miles' : 'fleet.last_service_hours'))
+                        ->numeric()->minValue(0)
+                        ->suffix(fn (Get $get) => Machine::suffixFor($get('meter_unit'))),
                     Forms\Components\DatePicker::make('last_service_date')
                         ->label(__('fleet.last_service_date')),
                     Forms\Components\TextInput::make('remaining_hours')
-                        ->label(__('fleet.remaining_hours'))->numeric()->suffix('h')
-                        ->helperText(__('fleet.remaining_help')),
+                        ->label(__('fleet.remaining_hours'))->numeric()
+                        ->suffix(fn (Get $get) => Machine::suffixFor($get('meter_unit')))
+                        ->helperText(fn (Get $get) => __($get('meter_unit') === Machine::UNIT_MILES ? 'fleet.remaining_help_miles' : 'fleet.remaining_help')),
                 ]),
 
             Forms\Components\Section::make(__('fleet.technical'))
@@ -406,20 +481,38 @@ class MachineResource extends Resource
                 Tables\Columns\TextColumn::make('location.name')
                     ->label(__('fleet.location'))->badge()->color('gray')->sortable()
                     ->formatStateUsing(fn ($state, Machine $record) => $record->location?->display_name ?? $state),
+                // Flota mezclada (horas y millas): el encabezado es neutro y cada
+                // celda lleva su propia unidad.
                 Tables\Columns\TextColumn::make('current_hours')
-                    ->label(__('fleet.current_hours'))->numeric()->sortable()
-                    ->formatStateUsing(fn ($state, Machine $r) => $state !== null ? number_format($state).' h' : '—'),
+                    ->label(__('fleet.current_reading'))->numeric()->sortable()
+                    ->formatStateUsing(fn ($state, Machine $r) => $r->formatMeter($state)),
+                Tables\Columns\TextColumn::make('meter_unit')
+                    ->label(__('fleet.meter_unit'))->toggleable()
+                    ->formatStateUsing(fn ($state) => __($state === Machine::UNIT_MILES ? 'fleet.meter_unit_miles' : 'fleet.meter_unit_hours')),
                 Tables\Columns\TextColumn::make('computed_remaining_hours')
                     ->label(__('fleet.remaining_hours'))
                     ->badge()
-                    ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state).' h')
+                    // A null state is never formatted by Filament, so N/A must be the state itself.
+                    ->getStateUsing(fn (Machine $r) => $r->hourmeter_status === 'na'
+                        ? __('fleet.remaining_na')
+                        : $r->computed_remaining_hours)
+                    ->formatStateUsing(fn ($state, Machine $r) => $r->hourmeter_status === 'na'
+                        ? __('fleet.remaining_na')
+                        : $r->formatMeter($state))
                     ->color(fn (Machine $r) => match ($r->service_status) {
                         'overdue' => 'danger',
                         'due_soon' => 'warning',
                         'ok' => 'success',
                         default => 'gray',
                     })
-                    ->sortable(query: fn (Builder $q, string $dir) => $q->orderBy('remaining_hours', $dir)),
+                    // Filament injects closure args BY NAME: they must be $query / $direction.
+                    // Fixed group order in both directions: with a number (by $direction), then
+                    // no data (NULL), then N/A (no meter).
+                    ->sortable(query: fn (Builder $query, string $direction) => $query
+                        ->orderByRaw("CASE WHEN hourmeter_status = 'na' THEN 2 WHEN remaining_hours IS NULL THEN 1 ELSE 0 END")
+                        ->orderBy('remaining_hours', $direction)
+                        // Tie-breaker: without it MySQL may repeat/skip tied rows across pages.
+                        ->orderBy('machines.id')),
                 Tables\Columns\TextColumn::make('status')
                     ->label(__('fleet.status'))->badge()
                     ->formatStateUsing(fn ($state) => __('fleet.status_'.$state))
@@ -430,15 +523,16 @@ class MachineResource extends Resource
                         default => 'warning',
                     }),
                 Tables\Columns\IconColumn::make('hourmeter_status')
-                    ->label('HM')
+                    ->label(__('fleet.meter_status_short'))
                     ->icon(fn ($state) => match ($state) {
                         'ok' => 'heroicon-o-check-circle',
                         'broken' => 'heroicon-o-x-circle',
                         'no_info' => 'heroicon-o-question-mark-circle',
+                        'na' => 'heroicon-o-no-symbol',
                         'replaced' => 'heroicon-o-arrow-path',
                         default => 'heroicon-o-minus',
                     })
-                    ->color(fn ($state) => $state === 'ok' ? 'success' : 'warning')
+                    ->color(fn ($state) => match ($state) { 'ok' => 'success', 'na' => 'gray', default => 'warning' })
                     ->toggleable(),
                 Tables\Columns\IconColumn::make('needs_review')
                     ->label(__('fleet.review'))->boolean()
@@ -496,9 +590,13 @@ class MachineResource extends Resource
                         ->all()),
                 Tables\Filters\Filter::make('due_soon')
                     ->label(__('fleet.due_soon'))->toggle()
-                    ->query(fn (Builder $q) => $q->where('status', 'active')
-                        ->whereNotNull('remaining_hours')
-                        ->where('remaining_hours', '<=', Machine::ALERT_THRESHOLD)),
+                    ->query(fn (Builder $q) => $q->where('status', 'active')->dueSoon()),
+                Tables\Filters\SelectFilter::make('meter_unit')
+                    ->label(__('fleet.meter_unit'))
+                    ->options([
+                        Machine::UNIT_HOURS => __('fleet.meter_unit_hours'),
+                        Machine::UNIT_MILES => __('fleet.meter_unit_miles'),
+                    ]),
                 Tables\Filters\TernaryFilter::make('needs_review')->label(__('fleet.needs_review')),
                 static::papeleraTrashedFilter(),
             ])
@@ -600,14 +698,50 @@ class MachineResource extends Resource
                     ->form([
                         Forms\Components\TextInput::make('old_final_hours')
                             ->label(__('fleet.replace_hourmeter_old_hours'))
-                            ->numeric()->minValue(0)->suffix('h')
+                            ->numeric()->minValue(0)
+                            ->suffix(fn (Machine $record) => $record->meterSuffix())
                             ->default(fn (Machine $record) => $record->current_hours)
                             ->required(),
+                        // Único camino para cambiar la unidad con historial: el medidor
+                        // nuevo arranca una escala nueva (ver HourmeterReplacementService).
+                        Forms\Components\Select::make('new_meter_unit')
+                            ->label(__('fleet.replace_new_unit'))
+                            ->options([
+                                Machine::UNIT_HOURS => __('fleet.meter_unit_hours'),
+                                Machine::UNIT_MILES => __('fleet.meter_unit_miles'),
+                            ])
+                            ->default(fn (Machine $record) => $record->meterUnit())
+                            ->required()
+                            ->in(Machine::METER_UNITS)
+                            ->live()
+                            ->helperText(__('fleet.replace_new_unit_help')),
                         Forms\Components\TextInput::make('new_initial_hours')
                             ->label(__('fleet.replace_hourmeter_new_hours'))
-                            ->numeric()->minValue(0)->suffix('h')
+                            ->numeric()->minValue(0)
+                            ->suffix(fn (Get $get) => Machine::suffixFor($get('new_meter_unit')))
                             ->default(0)
                             ->required(),
+                        Forms\Components\TextInput::make('new_service_interval')
+                            ->label(__('fleet.service_interval'))
+                            ->numeric()->minValue(1)->required()
+                            ->suffix(fn (Get $get) => Machine::suffixFor($get('new_meter_unit')))
+                            ->visible(fn (Get $get, Machine $record) => $get('new_meter_unit') !== $record->meterUnit()),
+                        Forms\Components\TextInput::make('new_alert_threshold')
+                            ->label(__('fleet.alert_threshold'))
+                            ->integer()->minValue(1)->maxValue(Machine::UNSIGNED_INT_MAX)
+                            ->rule(fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get) {
+                                $interval = $get('new_service_interval');
+
+                                if (filled($value) && filled($interval) && (int) $value >= (int) $interval) {
+                                    $fail(__('fleet.alert_threshold_lt_interval'));
+                                }
+                            })
+                            ->required(fn (Get $get) => $get('new_meter_unit') === Machine::UNIT_MILES)
+                            ->suffix(fn (Get $get) => Machine::suffixFor($get('new_meter_unit')))
+                            ->helperText(fn (Get $get) => $get('new_meter_unit') === Machine::UNIT_MILES
+                                ? __('fleet.alert_threshold_help_miles')
+                                : __('fleet.alert_threshold_help_hours', ['default' => Machine::DEFAULT_ALERT_THRESHOLD_HOURS]))
+                            ->visible(fn (Get $get, Machine $record) => $get('new_meter_unit') !== $record->meterUnit()),
                         Forms\Components\Textarea::make('note')
                             ->label(__('fleet.replace_hourmeter_note'))->rows(2),
                     ])
@@ -620,6 +754,9 @@ class MachineResource extends Resource
                             (int) $data['new_initial_hours'],
                             $data['note'] !== '' ? $data['note'] : null,
                             Auth::user(),
+                            $data['new_meter_unit'] ?? null,
+                            isset($data['new_service_interval']) ? (int) $data['new_service_interval'] : null,
+                            isset($data['new_alert_threshold']) && $data['new_alert_threshold'] !== '' ? (int) $data['new_alert_threshold'] : null,
                         );
 
                         Notification::make()->success()->title(__('fleet.replace_hourmeter_success'))->send();

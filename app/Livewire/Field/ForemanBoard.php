@@ -187,6 +187,7 @@ class ForemanBoard extends Component
         return view('livewire.field.foreman-board', [
             'locations' => $this->allowedLocations,
             'myMachines' => $this->myMachines,
+            'meterUnit' => $this->meterUnitForView(),
         ])->layout('components.layouts.field', ['title' => __('field.foreman_title')]);
     }
 }

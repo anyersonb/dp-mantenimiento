@@ -14,7 +14,7 @@ class ScanServiceAlerts extends Command
 {
     protected $signature = 'alerts:scan';
 
-    protected $description = 'Scan active machines due for service (<=100h) and email administrators.';
+    protected $description = 'Scan active machines inside their service warning threshold (per machine, in its meter unit) and email administrators.';
 
     public function handle(): int
     {
@@ -25,8 +25,9 @@ class ScanServiceAlerts extends Command
             ->chunkById(100, function ($machines) use (&$created) {
                 foreach ($machines as $machine) {
                     $remaining = $machine->computed_remaining_hours;
+                    $threshold = $machine->alertThreshold();
 
-                    if ($remaining === null || $remaining > Machine::ALERT_THRESHOLD) {
+                    if ($remaining === null || $threshold === null || $remaining > $threshold) {
                         continue;
                     }
 
@@ -44,7 +45,7 @@ class ScanServiceAlerts extends Command
                         'machine_id' => $machine->id,
                         'type' => 'service',
                         'title' => __('alerts.auto_title', ['machine' => $machine->id_code]),
-                        'message' => __('alerts.auto_message', [
+                        'message' => __($machine->isMiles() ? 'alerts.auto_message_miles' : 'alerts.auto_message', [
                             'machine' => $machine->id_code,
                             'hours' => $remaining,
                         ]),

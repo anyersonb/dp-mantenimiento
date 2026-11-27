@@ -82,7 +82,9 @@ class PartsRelationManager extends RelationManager
                 ->options(self::categoryOptions()),
             Forms\Components\TextInput::make('oem_number')->label('OEM #'),
             Forms\Components\TextInput::make('napa_number')->label('NAPA #'),
-            Forms\Components\TextInput::make('change_interval_hours')->label(__('fleet.change_interval'))->numeric()->minValue(0)->suffix('h'),
+            Forms\Components\TextInput::make('change_interval_hours')->label(__('fleet.change_interval'))->numeric()->minValue(0)
+                // El intervalo de cambio se mide en la unidad del medidor de la máquina dueña.
+                ->suffix(fn () => $this->getOwnerRecord()->meterSuffix()),
             Forms\Components\Textarea::make('detail')->label(__('fleet.detail'))->columnSpanFull()->rows(2),
         ]);
     }
@@ -100,7 +102,9 @@ class PartsRelationManager extends RelationManager
                 Tables\Columns\TextColumn::make('napa_number')->label('NAPA #')->searchable()->copyable()->placeholder('—'),
                 Tables\Columns\TextColumn::make('change_interval_hours')->label(__('fleet.change_interval'))
                     ->badge()->color('info')
-                    ->formatStateUsing(fn ($state) => $state ? $state.' h' : '—')->sortable(),
+                    // formatStateUsing no corre con null (p. ej. tras un cambio de unidad): placeholder.
+                    ->placeholder('—')
+                    ->formatStateUsing(fn ($state) => $state ? $state.' '.$this->getOwnerRecord()->meterSuffix() : '—')->sortable(),
             ])
             // Orden manual (2026-09-01): pasa a mandar sort_order en vez de
             // change_interval_hours, para que el orden guardado sea el que se

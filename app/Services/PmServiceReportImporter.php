@@ -27,10 +27,23 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  *   Fila par:   columna A = ubicación/nota (puede traer "(Add N to current hrs)")
  *               columna E = "<hrs> Hrs <M/D/YY>"  -> último servicio
  *               columna G = "<hrs> Hrs <M/D/YY>"  -> última lectura
- *               columna J = "<hrs> Hrs" | "DUE" -> horas restantes (una celda en
- *               millas -- "Mls"/"Ml"/"Miles", la abreviatura que usa el propio
- *               encabezado del reporte -- se rechaza, nunca se convierte:
- *               `horometer_readings.hours` no tiene columna de unidad)
+ *               columna J = "<hrs> Hrs" | "<n> Mi" | "DUE" -> restantes
+ *
+ * UNIDAD (horas / millas). Cada máquina se mide en UNA unidad
+ * (`machines.meter_unit`) y las columnas `*_hours` guardan "unidades del
+ * medidor de esa máquina". Las celdas del reporte pueden venir en horas
+ * ("Hrs") o en millas ("Mi", "Mi.", "Mls", "Ml", "Miles": el encabezado del
+ * reporte abrevia la columna como "Mls"), a veces con el equivalente en la
+ * otra unidad entre paréntesis ("17309 Mi (2730 Hrs) 4/15/26"). El parser
+ * extrae lo que hay en cada unidad SIN decidir; la decisión se toma con la
+ * máquina delante (`projectToMachineUnit()`):
+ *   - se usa el valor que está en la unidad de la máquina;
+ *   - si una celda con dato no trae esa unidad (millas en una máquina de horas,
+ *     horas en una de millas), la FILA SE RECHAZA entera con motivo y no se
+ *     convierte nada. Esa es la garantía del hallazgo de seguridad "Mls entraba
+ *     como horas": una cifra en millas nunca puede quedar guardada como horas
+ *     (ni al revés). El equivalente entre paréntesis solo se usa si está
+ *     rotulado con la unidad de la máquina, nunca como conversión.
  *               columna M = combustible agregado (opcional)
  *
  * El reporte trae encabezados "MACHINE DESCRIPTION" repetidos por cada salto
@@ -92,10 +105,11 @@ class PmServiceReportImporter
 
             $warnings[] = __('mgmt.import_duplicate_row', [
                 'machine' => $record['id_code'],
-                'kept_hours' => $gana['latest_reading']['hours'] ?? '—',
+                'kept_hours' => $this->anyReadingValue($gana) ?? '—',
                 'kept_date' => $gana['latest_reading']['date'] ?? '—',
-                'dropped_hours' => $pierde['latest_reading']['hours'] ?? '—',
+                'dropped_hours' => $this->anyReadingValue($pierde) ?? '—',
                 'dropped_date' => $pierde['latest_reading']['date'] ?? '—',
+                'unit' => $this->anyReadingUnit($gana),
             ]);
 
             $byIdCode[$record['id_code']] = $gana;
@@ -191,7 +205,64 @@ class PmServiceReportImporter
             return $fechaA !== null;
         }
 
-        return (int) ($a['latest_reading']['hours'] ?? 0) > (int) ($b['latest_reading']['hours'] ?? 0);
+        return (int) ($this->anyReadingValue($a) ?? 0) > (int) ($this->anyReadingValue($b) ?? 0);
+    }
+
+    /** Valor de la lectura del registro en la unidad que traiga (para ordenar y para avisos antes de conocer la máquina). */
+    private function anyReadingValue(array $record): ?int
+    {
+        return $record['latest_reading']['hours'] ?? $record['latest_reading']['miles'] ?? null;
+    }
+
+    private function anyReadingUnit(array $record): string
+    {
+        return ($record['latest_reading']['hours'] ?? null) === null && ($record['latest_reading']['miles'] ?? null) !== null
+            ? Machine::suffixFor(Machine::UNIT_MILES)
+            : Machine::suffixFor(Machine::UNIT_HOURS);
+    }
+
+    /**
+     * Proyecta un registro parseado a la unidad de LA MÁQUINA y devuelve el
+     * registro en la forma de siempre (`hours` = valor en la unidad del
+     * medidor), o null si la fila no es de esta máquina por unidad.
+     *
+     * Es el único lugar donde se decide la unidad de una fila. Rechaza ENTERA
+     * ante cualquier celda con dato que no traiga la unidad de la máquina
+     * (misma lógica que la coherencia: aplicar la fila por partes mezcla
+     * escalas). "DUE" no tiene unidad y sirve para ambas.
+     *
+     * @param  array<int, string>  $avisos
+     * @return array<string, mixed>|null
+     */
+    private function projectToMachineUnit(Machine $machine, array $record, array &$avisos): ?array
+    {
+        $unit = $machine->meterUnit();
+
+        foreach (['last_service', 'latest_reading', 'remaining'] as $cellName) {
+            $cell = $record[$cellName];
+            $hasData = ($cell['hours'] ?? null) !== null || ($cell['miles'] ?? null) !== null;
+
+            if ($hasData && ($cell[$unit] ?? null) === null) {
+                $found = ($cell['hours'] ?? null) !== null ? Machine::UNIT_HOURS : Machine::UNIT_MILES;
+
+                $avisos[] = __('mgmt.import_unit_mismatch', [
+                    'machine' => $machine->id_code,
+                    'row' => $record['row'],
+                    'raw' => $cell['raw'],
+                    'found' => __('mgmt.import_unit_name_'.$found),
+                    'expected' => __('mgmt.import_unit_name_'.$unit),
+                ]);
+
+                return null;
+            }
+        }
+
+        $projected = $record;
+        $projected['last_service']['hours'] = $record['last_service'][$unit] ?? null;
+        $projected['latest_reading']['hours'] = $record['latest_reading'][$unit] ?? null;
+        $projected['remaining_hours'] = $record['remaining'][$unit] ?? null;
+
+        return $projected;
     }
 
     /**
@@ -202,6 +273,15 @@ class PmServiceReportImporter
      */
     private function applyToMachine(Machine $machine, array $record, ?User $causer, ?string $originalFilename, array &$avisos = []): ?array
     {
+        // La unidad manda antes que cualquier otra regla: una fila que no viene
+        // en la unidad de esta máquina no se aplica (ni en parte). Ver el
+        // docblock de la clase.
+        $record = $this->projectToMachineUnit($machine, $record, $avisos);
+
+        if ($record === null) {
+            return null;
+        }
+
         // Fase 1: campos que no disparan el observer de HorometerReading pero
         // que su cálculo en vivo SÍ usa (last_service_hours, hours_adjustment).
         // Se aplican antes de crear la lectura para que, si el observer
@@ -234,6 +314,7 @@ class PmServiceReportImporter
                 $avisos[] = __('mgmt.import_incoherent_reading', [
                     'machine' => $machine->id_code,
                     'hours' => $record['latest_reading']['hours'],
+                    'unit' => $machine->meterSuffix(),
                     'date' => $readAtCoherencia,
                     'reason' => __($problema['key'], $problema['params']),
                 ]);
@@ -362,6 +443,7 @@ class PmServiceReportImporter
                 'machine' => $machine->id_code,
                 'report_hours' => $record['latest_reading']['hours'],
                 'report_date' => $record['latest_reading']['date'] ?? '—',
+                'unit' => $machine->meterSuffix(),
                 'kept_hours' => $machine->current_hours,
             ]);
         }
@@ -450,6 +532,8 @@ class PmServiceReportImporter
             $lastService = $this->parseHoursDate($this->cell($sheet, "E{$r}"));
             $latestReading = $this->parseHoursDate($this->cell($sheet, "G{$r}"));
             $remaining = $this->parseRemaining($this->cell($sheet, "J{$r}"));
+            // Los tres traen `hours` y `miles` (lo que haya en cada unidad); la
+            // máquina decide cuál vale en projectToMachineUnit().
             $fuel = $this->parseFuel($this->cell($sheet, "M{$r}"));
 
             if ($lastService['unparseable']) {
@@ -473,9 +557,9 @@ class PmServiceReportImporter
             $records[] = [
                 'id_code' => $idCode,
                 'row' => $descRow,
-                'last_service' => ['hours' => $lastService['hours'], 'date' => $lastService['date']],
-                'latest_reading' => ['hours' => $latestReading['hours'], 'date' => $latestReading['date']],
-                'remaining_hours' => $remaining['hours'],
+                'last_service' => ['hours' => $lastService['hours'], 'miles' => $lastService['miles'], 'date' => $lastService['date'], 'raw' => $lastService['raw']],
+                'latest_reading' => ['hours' => $latestReading['hours'], 'miles' => $latestReading['miles'], 'date' => $latestReading['date'], 'raw' => $latestReading['raw']],
+                'remaining' => ['hours' => $remaining['hours'], 'miles' => $remaining['miles'], 'raw' => $remaining['raw']],
                 'hours_adjustment' => $hoursAdjustment,
                 'fuel_added' => $fuel,
                 'row_warnings' => $rowWarnings,
@@ -522,66 +606,97 @@ class PmServiceReportImporter
         return null;
     }
 
+    /** Unidad de una grafía del reporte: Hrs/Hr -> horas; Mi, Mi., Mls, Ml, Miles -> millas. */
+    private function unitOfToken(string $token): string
+    {
+        return preg_match('/^hrs?$/i', $token) === 1 ? Machine::UNIT_HOURS : Machine::UNIT_MILES;
+    }
+
+    /** Alternancia de grafías de unidad (horas y millas). "Miles" va antes que "Mi" para que no se corte. */
+    private const UNIT_TOKEN = 'Hrs?|Miles|Mls?|Mi';
+
     /**
      * Parsea celdas tipo "12055 Hrs 3/28/24", "0079 Hrs 3/12/2026", "007 Hrs"
-     * (sin fecha), "3395 Hrs. 6/15/26". Celdas vacías, textuales ("No Info
-     * Available") o con formato inesperado (ej. números crudos de Excel) se
-     * marcan como "unparseable" sin lanzar excepción.
+     * (sin fecha), "3395 Hrs. 6/15/26", "150297 Mi 8/21/26" y las que traen el
+     * equivalente en la otra unidad entre paréntesis ("17309 Mi (2730 Hrs)
+     * 4/15/26", "5700 Hrs (79637Mi.) 8/14/26"). Celdas vacías, textuales
+     * ("No Info Available") o con formato inesperado (ej. números crudos de
+     * Excel) se marcan como "unparseable" sin lanzar excepción.
      *
-     * IMPORTANTE (hallazgo de seguridad): esta unidad solo acepta horas. Antes
-     * la alternancia también aceptaba "Mls"/"Ml" -- la abreviatura de MILLAS
-     * que usa el propio encabezado del reporte ("Remanining Hrs/Mls") -- y una
-     * celda como "146037 Mls 6/20/25" se guardaba como 146.037 HORAS.
-     * `horometer_readings.hours` no tiene columna de unidad, así que una
-     * celda en millas se marca "unparseable" (se descarta, nunca se
-     * convierte) en vez de aceptarse como si fueran horas.
+     * Devuelve el valor en cada unidad que la celda traiga (`hours`, `miles`,
+     * null si no está) y NO decide cuál usar: eso lo hace la máquina
+     * (`projectToMachineUnit()`). Nunca convierte entre unidades.
      *
-     * @return array{hours: ?int, date: ?string, unparseable: bool, raw: string}
+     * @return array{hours: ?int, miles: ?int, date: ?string, unparseable: bool, raw: string}
      */
     private function parseHoursDate(?string $raw): array
     {
+        $empty = ['hours' => null, 'miles' => null, 'date' => null, 'unparseable' => false, 'raw' => (string) $raw];
+
         if ($raw === null || trim($raw) === '') {
-            return ['hours' => null, 'date' => null, 'unparseable' => false, 'raw' => (string) $raw];
+            return $empty;
         }
 
         $raw = trim($raw);
+        $unit = self::UNIT_TOKEN;
 
-        if (! preg_match('/^([\d,]+)\s*Hrs?\.?\s*(\d{1,2}\/\d{1,2}\/\d{2,4})?$/i', $raw, $m)) {
-            return ['hours' => null, 'date' => null, 'unparseable' => true, 'raw' => $raw];
+        if (! preg_match('/^([\d,]+)\s*('.$unit.')\.?\s*(?:\(\s*([\d,]+)\s*('.$unit.')\.?\s*\)\s*)?(\d{1,2}\/\d{1,2}\/\d{2,4})?$/i', $raw, $m)) {
+            return ['hours' => null, 'miles' => null, 'date' => null, 'unparseable' => true, 'raw' => $raw];
         }
 
-        $hours = (int) str_replace(',', '', $m[1]);
-        $date = isset($m[2]) && $m[2] !== '' ? $this->normalizeDate($m[2]) : null;
+        $values = [$this->unitOfToken($m[2]) => (int) str_replace(',', '', $m[1])];
 
-        return ['hours' => $hours, 'date' => $date, 'unparseable' => false, 'raw' => $raw];
+        // Equivalente entre paréntesis: solo si está rotulado con la OTRA unidad.
+        // "100 Hrs (200 Hrs)" no tiene un significado: se rechaza.
+        if (($m[3] ?? '') !== '') {
+            $altUnit = $this->unitOfToken($m[4]);
+
+            if (isset($values[$altUnit])) {
+                return ['hours' => null, 'miles' => null, 'date' => null, 'unparseable' => true, 'raw' => $raw];
+            }
+
+            $values[$altUnit] = (int) str_replace(',', '', $m[3]);
+        }
+
+        $date = isset($m[5]) && $m[5] !== '' ? $this->normalizeDate($m[5]) : null;
+
+        return [
+            'hours' => $values[Machine::UNIT_HOURS] ?? null,
+            'miles' => $values[Machine::UNIT_MILES] ?? null,
+            'date' => $date,
+            'unparseable' => false,
+            'raw' => $raw,
+        ];
     }
 
     /**
-     * Parsea la columna "Remaining Hrs/Mls" (ej. "415 Hrs", "DUE", "N/A").
+     * Parsea la columna "Remaining Hrs/Mls" (ej. "415 Hrs", "740 Mi", "DUE",
+     * "N/A"). Mismo criterio que `parseHoursDate()`: trae el valor en la
+     * unidad rotulada y la máquina decide. "DUE" vale 0 en cualquier unidad.
      *
-     * Mismo hallazgo que `parseHoursDate()`: "Mls"/"Ml" es millas, no horas.
-     * Una celda como "740 Mls" se rechaza (unparseable), nunca se guarda
-     * como 740 horas restantes.
-     *
-     * @return array{hours: ?int, unparseable: bool, raw: string}
+     * @return array{hours: ?int, miles: ?int, unparseable: bool, raw: string}
      */
     private function parseRemaining(?string $raw): array
     {
         if ($raw === null || trim($raw) === '') {
-            return ['hours' => null, 'unparseable' => false, 'raw' => (string) $raw];
+            return ['hours' => null, 'miles' => null, 'unparseable' => false, 'raw' => (string) $raw];
         }
 
         $raw = trim($raw);
 
         if (strcasecmp($raw, 'DUE') === 0) {
-            return ['hours' => 0, 'unparseable' => false, 'raw' => $raw];
+            return ['hours' => 0, 'miles' => 0, 'unparseable' => false, 'raw' => $raw];
         }
 
-        if (! preg_match('/^([\d,]+)\s*Hrs?\.?$/i', $raw, $m)) {
-            return ['hours' => null, 'unparseable' => true, 'raw' => $raw];
+        if (! preg_match('/^([\d,]+)\s*('.self::UNIT_TOKEN.')\.?$/i', $raw, $m)) {
+            return ['hours' => null, 'miles' => null, 'unparseable' => true, 'raw' => $raw];
         }
 
-        return ['hours' => (int) str_replace(',', '', $m[1]), 'unparseable' => false, 'raw' => $raw];
+        $value = (int) str_replace(',', '', $m[1]);
+
+        return $this->unitOfToken($m[2]) === Machine::UNIT_MILES
+            ? ['hours' => null, 'miles' => $value, 'unparseable' => false, 'raw' => $raw]
+            : ['hours' => $value, 'miles' => null, 'unparseable' => false, 'raw' => $raw];
     }
 
     private function parseFuel(?string $raw): ?float

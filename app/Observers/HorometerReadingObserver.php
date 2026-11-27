@@ -44,6 +44,14 @@ class HorometerReadingObserver
         if ($reading->recorded_by === null && Auth::id() !== null) {
             $reading->recorded_by = Auth::id();
         }
+
+        // Sella la unidad en que se toma la lectura con la unidad de SU máquina.
+        // Es el único punto por el que pasan todos los caminos de escritura
+        // (campo x3, importador, cierre de OT, relation manager, tinker): ninguno
+        // tiene que acordarse. Solo rellena lo que viene sin unidad explícita.
+        if (! array_key_exists('unit', $reading->getAttributes())) {
+            $reading->unit = Machine::meterUnitOf($reading->machine_id);
+        }
     }
 
     public function created(HorometerReading $reading): void

@@ -35,8 +35,8 @@ return [
     'machine_search_placeholder' => 'Type the machine ID…',
     'machine_change' => 'Change',
     'validation_required_machine' => 'Select a machine.',
-    'hours_regressive' => 'The reading (:hours h) is lower than the last one recorded (:current h). Check the value before submitting.',
-    'hours_above_next' => 'The reading (:hours h) is higher than a later one already recorded (:next h). An hour meter cannot go down over time: check the date or the value.',
+    'hours_regressive' => 'The reading (:hours :unit) is lower than the last one recorded (:current :unit). Check the value before submitting.',
+    'hours_above_next' => 'The reading (:hours :unit) is higher than a later one already recorded (:next :unit). A meter cannot go down over time: check the date or the value.',
 
     // Geolocation
     'geolocation_capturing' => 'Getting your location…',
@@ -49,7 +49,8 @@ return [
     // Fuel
     'fuel_title' => 'Log fuel',
     'fuel_gallons' => 'Gallons',
-    'fuel_hours' => 'Hour meter reading',
+    'fuel_hours' => 'Hour meter reading (h)',
+    'fuel_miles' => 'Odometer reading (mi)',
     'fuel_note' => 'Note (optional)',
     'fuel_note_placeholder' => 'Anything worth mentioning…',
     'fuel_submit' => 'Save',
@@ -65,7 +66,8 @@ return [
     'report_condition_ok' => 'OK',
     'report_condition_attention' => 'Needs attention',
     'report_condition_critical' => 'Critical',
-    'report_hours' => 'Hour meter reading (optional)',
+    'report_hours' => 'Hour meter reading (h, optional)',
+    'report_miles' => 'Odometer reading (mi, optional)',
     'report_notes' => 'Notes',
     'report_submit' => 'Send report',
     'report_success' => 'Report sent ✓',
@@ -78,7 +80,8 @@ return [
     'foreman_my_machines' => 'Machines at my site',
     'foreman_no_machines' => 'No machines assigned to this site yet.',
     'foreman_new_location' => 'Location',
-    'foreman_hours' => 'Hour meter reading (optional)',
+    'foreman_hours' => 'Hour meter reading (h, optional)',
+    'foreman_miles' => 'Odometer reading (mi, optional)',
     'foreman_submit' => 'Update',
     'foreman_success' => 'Updated ✓',
 ];

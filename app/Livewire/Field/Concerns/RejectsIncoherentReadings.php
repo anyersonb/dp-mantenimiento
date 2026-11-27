@@ -16,6 +16,17 @@ use App\Rules\CoherentHorometerReading;
  */
 trait RejectsIncoherentReadings
 {
+    /**
+     * Unidad del medidor de la máquina elegida ('hours' | 'miles'), derivada en
+     * el servidor en cada render (nunca de una propiedad pública que el cliente
+     * pudiera pisar). Las vistas la usan para rotular "Horómetro (h)" u
+     * "Odómetro (mi)".
+     */
+    protected function meterUnitForView(): string
+    {
+        return Machine::meterUnitOf($this->machineId);
+    }
+
     protected function isRegressiveReading(): bool
     {
         $problem = CoherentHorometerReading::problem(

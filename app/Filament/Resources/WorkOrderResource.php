@@ -6,6 +6,7 @@ use App\Filament\Concerns\HasPapeleraActions;
 use App\Filament\Resources\WorkOrderResource\Pages;
 use App\Filament\Resources\WorkOrderResource\RelationManagers;
 use App\Models\FieldReport;
+use App\Models\Machine;
 use App\Models\WorkOrder;
 use App\Services\WorkOrderCompletionService;
 use App\Support\AccessControl;
@@ -136,7 +137,7 @@ class WorkOrderResource extends Resource
      * ServiceTierAndFieldReportTest::test_the_field_report_option_label_matches_the_same_calendar_day_the_rest_of_the_panel_shows().
      * El desfase de huso (E6-16) es sistémico y queda fuera de este fix.
      */
-    protected static function fieldReportOptionLabel(FieldReport $report): string
+    protected static function fieldReportOptionLabel(FieldReport $report, ?string $unit = null): string
     {
         $date = $report->created_at?->format('Y-m-d H:i') ?? '—';
         $condition = __('field_reports.condition_'.$report->condition);
@@ -144,7 +145,7 @@ class WorkOrderResource extends Resource
         $parts = [$date, $condition];
 
         if ($report->hours !== null) {
-            $parts[] = number_format($report->hours).' h';
+            $parts[] = number_format($report->hours).' '.Machine::suffixFor($unit);
         }
 
         // La nota es texto libre de usuario. Filament renderiza las opciones
@@ -176,7 +177,20 @@ class WorkOrderResource extends Resource
                     // máquina cambia, el reporte elegido deja de pertenecerle,
                     // así que se limpia acá mismo (ver field_report_id abajo).
                     ->live()
-                    ->afterStateUpdated(fn (Forms\Set $set) => $set('field_report_id', null)),
+                    ->afterStateUpdated(function (Forms\Set $set, Forms\Get $get, $state) {
+                        $set('field_report_id', null);
+
+                        // Si el tier elegido no existe para la unidad de la máquina
+                        // nueva (ej. "500" y ahora es de millas), vuelve al default.
+                        $tier = $get('service_tier');
+                        $options = WorkOrder::serviceTierOptionsForMachine(Machine::find($state));
+
+                        // También si quedó vacío: elegir una máquina (en horas o en
+                        // millas) deja siempre preseleccionado el default "repair".
+                        if (blank($tier) || ! array_key_exists($tier, $options)) {
+                            $set('service_tier', WorkOrder::SERVICE_TIER_DEFAULT);
+                        }
+                    }),
                 Forms\Components\Select::make('type')->label(__('wo.type'))->options([
                     'inspection' => __('wo.inspection'), 'preventive' => __('wo.preventive'), 'corrective' => __('wo.corrective'),
                 ])->default('preventive')->required(),
@@ -205,8 +219,15 @@ class WorkOrderResource extends Resource
                 // rechazado, y crear sigue ofreciendo solo las 6 opciones
                 // fijas (no hay registro todavía).
                 Forms\Components\Select::make('service_tier')->label(__('wo.service_tier'))
-                    ->options(function (?Model $record) {
-                        $options = WorkOrder::serviceTierOptions();
+                    // Las opciones cambian con la unidad de la máquina. Sin una key que
+                    // cambie con ella, el <select> del navegador conserva su selectedIndex
+                    // y muestra "Select an option" (o una opción vieja) aunque el estado
+                    // Livewire sea "repair": se fuerza un <select> nuevo por unidad (wire:key en el propio input).
+                    ->extraInputAttributes(fn (Forms\Get $get) => ['wire:key' => 'service_tier_'.Machine::meterUnitOf($get('machine_id'))])
+                    ->options(function (?Model $record, Forms\Get $get) {
+                        $options = WorkOrder::serviceTierOptionsForMachine(
+                            filled($get('machine_id')) ? Machine::find($get('machine_id')) : $record?->machine
+                        );
 
                         if ($record !== null
                             && filled($record->service_tier)
@@ -217,8 +238,10 @@ class WorkOrderResource extends Resource
                         return $options;
                     })
                     ->default(WorkOrder::SERVICE_TIER_DEFAULT)
-                    ->in(function (?Model $record) {
-                        $allowed = array_keys(WorkOrder::serviceTierOptions());
+                    ->in(function (?Model $record, Forms\Get $get) {
+                        $allowed = array_keys(WorkOrder::serviceTierOptionsForMachine(
+                            filled($get('machine_id')) ? Machine::find($get('machine_id')) : $record?->machine
+                        ));
 
                         if ($record !== null
                             && filled($record->service_tier)
@@ -259,12 +282,14 @@ class WorkOrderResource extends Resource
                         // Ya no se carga 'reporter': fieldReportOptionLabel()
                         // dejó de mostrarlo (ver su docblock), así que el
                         // eager load solo sumaba una consulta sin uso.
+                        $unit = Machine::meterUnitOf($machineId);
+
                         return FieldReport::query()
                             ->where('machine_id', $machineId)
                             ->orderByDesc('created_at')
                             ->get()
                             ->mapWithKeys(fn (FieldReport $report) => [
-                                $report->id => static::fieldReportOptionLabel($report),
+                                $report->id => static::fieldReportOptionLabel($report, $unit),
                             ])
                             ->all();
                     })
@@ -299,9 +324,10 @@ class WorkOrderResource extends Resource
                 // servicio de las 41 máquinas sin horómetro cargado. Si queda
                 // vacío, el observer lo sella con las horas de la máquina.
                 Forms\Components\TextInput::make('hours_at_open')
-                    ->label(__('wo.hours_at_open'))
-                    ->helperText(__('wo.hours_at_open_help'))
-                    ->numeric()->minValue(0)->suffix('h'),
+                    ->label(fn (Forms\Get $get) => __(Machine::meterUnitOf($get('machine_id')) === Machine::UNIT_MILES ? 'wo.miles_at_open' : 'wo.hours_at_open'))
+                    ->helperText(fn (Forms\Get $get) => __(Machine::meterUnitOf($get('machine_id')) === Machine::UNIT_MILES ? 'wo.miles_at_open_help' : 'wo.hours_at_open_help'))
+                    ->numeric()->minValue(0)
+                    ->suffix(fn (Forms\Get $get) => Machine::suffixFor(Machine::meterUnitOf($get('machine_id')))),
             ]),
             Forms\Components\Section::make(__('wo.execution'))->columns(2)->schema([
                 Forms\Components\TextInput::make('labor_hours')->label(__('wo.labor_hours'))->numeric()->suffix('h'),

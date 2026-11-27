@@ -148,38 +148,32 @@ class ImportPmReportFromText extends Command
     }
 
     /**
-     * Par "<horas> Hrs <fecha>", con el kilometraje entre paréntesis como dato
-     * al margen tolerado entre la unidad y la fecha (defecto A: cuatro
-     * volquetes traen "5700 Hrs (79637Mi.) 8/14/26" y el paréntesis rompía el
-     * emparejado; el kilometraje se descarta a propósito, se mide en horas).
+     * Par "<n> <unidad> <fecha>" con la unidad en horas o en millas, y con el
+     * equivalente en la OTRA unidad como margen entre paréntesis, tolerado
+     * entre la unidad y la fecha:
      *
-     * SOLO "Hrs". Hallazgo de seguridad: esta alternancia incluía "Mls" —la
-     * abreviatura de MILLAS que usa el propio encabezado del reporte
-     * ("Remanining Hrs/Mls")— y una celda como "146037 Mls 6/20/25" se
-     * emparejaba como si fueran 146.037 HORAS. Una unidad que no sea horas
-     * nunca debe entrar por este par; la maneja PAR_MILLAS_FECHA.
+     *   "5700 Hrs (79637Mi.) 8/14/26"   horas primarias, millas de margen (TD00x)
+     *   "17309 Mi (2730 Hrs) 4/15/26"   millas primarias, horas de margen (TW007)
+     *   "150297 Mi 8/21/26"             solo millas
+     *
+     * Grupos: 1 = número, 2 = unidad, 3 = número del margen, 4 = unidad del
+     * margen, 5 = fecha.
+     *
+     * Este comando NO decide la unidad ni descarta filas por estar en millas:
+     * no conoce la máquina. Pasa las celdas con su unidad rotulada al
+     * importador, que sí la conoce (`PmServiceReportImporter::projectToMachineUnit()`)
+     * y rechaza la fila si no coincide con `machines.meter_unit`. Así hay UNA
+     * sola puerta para la garantía "millas nunca entra como horas (ni al
+     * revés)", la del importador, y es la misma para el panel y para este
+     * comando.
      */
-    private const PAR_HORAS_FECHA = '/([0-9][0-9,]*)\s*(Hrs)\.?\s*(?:\([^)]*\)\s*)?([0-9]{1,2}\/[0-9]{1,2}\/[0-9]{2,4})/i';
-
-    /**
-     * Espejo de PAR_HORAS_FECHA con la lectura PRIMARIA en millas y el margen
-     * (si lo hay) en horas: "17309 Mi (2730 Hrs) 4/15/26" (TW007). Se aplica
-     * ANTES de PAR_ESTIMACION_PARENTESIS para no confundir este caso —hay una
-     * lectura primaria real, solo que en una unidad no soportada— con una
-     * estimación declarada enteramente dentro del paréntesis (TW004).
-     */
-    private const PAR_MILLAS_FECHA = '/([0-9][0-9,]*)\s*(?:Miles|Mls?|Mi)\.?\s*(?:\([^)]*\)\s*)?([0-9]{1,2}\/[0-9]{1,2}\/[0-9]{2,4})/i';
+    private const PAR_LECTURA = '/([0-9][0-9,]*)\s*(Hrs|Miles|Mls?|Mi)\.?\s*(?:\(\s*([0-9][0-9,]*)\s*(Hrs|Miles|Mls?|Mi)\.?\s*\)\s*)?([0-9]{1,2}\/[0-9]{1,2}\/[0-9]{2,4})/i';
 
     /** Lectura entera entre paréntesis: "(29959 Mi) 10/29/25" — una estimación declarada, no una medición firme (defecto E). */
     private const PAR_ESTIMACION_PARENTESIS = '/\(\s*[0-9][0-9,]*\s*(?:Hrs|Miles|Mls?|Mi)\.?\s*\)\s*[0-9]{1,2}\/[0-9]{1,2}\/[0-9]{2,4}/i';
 
-    /**
-     * Número seguido de cualquier grafía de millas ("Mi", "Mi.", "Mls", "Ml",
-     * "Miles") fuera de paréntesis: lectura en millas, no soportada (defecto
-     * B). El orden de la alternancia importa poco (hay backtracking), pero se
-     * lista de más larga a más corta por claridad.
-     */
-    private const LECTURA_EN_MILLAS = '/[0-9][0-9,]*\s*(?:Miles|Mls?|Mi)\.?(?!\w)/i';
+    /** Restantes al final del renglón: "415 Hrs", "740 Mi", "740 Mls." (la unidad rotulada se conserva). */
+    private const RESTANTES = '/([0-9][0-9,]*)\s*(Hrs|Miles|Mls?|Mi)\.?\s*$/i';
 
     /**
      * Convierte el texto de `pdftotext -table` en filas. Mismo criterio que el
@@ -223,7 +217,7 @@ class ImportPmReportFromText extends Command
                 $registros[] = [
                     'id' => strtoupper($m[1]), 'last' => '', 'reading' => '', 'remaining' => '', 'nota' => '',
                     'crudoDatos' => '', 'fueraDeServicio' => false, 'estimacionParentesis' => false,
-                    'estimacionRaw' => '', 'millas' => false, 'millasRaw' => '',
+                    'estimacionRaw' => '',
                     'tuvoFechaInvalida' => false, 'fechaInvalidaRaw' => '',
                 ];
                 $indiceActual = count($registros) - 1;
@@ -245,50 +239,22 @@ class ImportPmReportFromText extends Command
                 $r['fueraDeServicio'] = true;
             }
 
-            preg_match_all(self::PAR_HORAS_FECHA, $trim, $pares, PREG_SET_ORDER);
+            preg_match_all(self::PAR_LECTURA, $trim, $pares, PREG_SET_ORDER);
 
-            // Defecto E antes que defecto B: una lectura enteramente entre
-            // paréntesis ("(29959 Mi) 10/29/25") es una estimación declarada
-            // por el cliente ("Odometer broken"), no una medición en millas
-            // más. Se descuenta del resto ANTES de buscar millas sueltas, para
-            // no reportar el mismo dato dos veces con motivos distintos.
+            // Defecto E: una lectura enteramente entre paréntesis
+            // ("(29959 Mi) 10/29/25") es una estimación declarada por el cliente
+            // ("Odometer broken"), no una medición firme. Se descuenta del resto
+            // ANTES de seguir, para no reportar el mismo dato dos veces. Un
+            // margen entre paréntesis que acompaña una lectura primaria (TD00x,
+            // TW007) ya lo consumió PAR_LECTURA y no cae acá.
             //
             // Si `preg_replace` fallara (null) se conserva $trim tal cual: un
             // guard que "no corrió" nunca debe traducirse en menos rechazo.
-            $resto = preg_replace(self::PAR_HORAS_FECHA, '', $trim) ?? $trim;
-
-            // TW007 (defecto B revisado): "17309 Mi (2730 Hrs) 4/15/26" es la
-            // imagen espejo de TD006 — acá la lectura PRIMARIA está en millas
-            // y el margen entre paréntesis es el equivalente en horas. Se
-            // descuenta ANTES del chequeo de "estimación entre paréntesis"
-            // para no confundir un margen legítimo (que sí acompaña una
-            // millas-primaria) con una estimación declarada enteramente
-            // dentro del paréntesis (TW004).
-            if (preg_match(self::PAR_MILLAS_FECHA, $resto) === 1) {
-                $r['millas'] = true;
-                $r['millasRaw'] = $r['millasRaw'] !== '' ? $r['millasRaw'] : $trim;
-                $resto = preg_replace(self::PAR_MILLAS_FECHA, '', $resto) ?? $resto;
-            }
+            $resto = preg_replace(self::PAR_LECTURA, '', $trim) ?? $trim;
 
             if (preg_match(self::PAR_ESTIMACION_PARENTESIS, $resto) === 1) {
                 $r['estimacionParentesis'] = true;
                 $r['estimacionRaw'] = $r['estimacionRaw'] !== '' ? $r['estimacionRaw'] : $trim;
-                $resto = preg_replace(self::PAR_ESTIMACION_PARENTESIS, '', $resto) ?? $resto;
-            }
-
-            // Defecto B. IMPORTANTE: esto NO se agrega a PAR_HORAS_FECHA. Las
-            // celdas del informe suelen decir "Mi"/"Mi.", pero el propio
-            // encabezado del reporte abrevia la columna como "Mls" y al menos
-            // un informe real trajo esa misma grafía en el dato ("146037 Mls
-            // 6/20/25"); `horometer_readings.hours` no tiene columna de
-            // unidad, así que una lectura en millas —cualquiera sea su
-            // grafía: Mi, Mi., Mls, Ml, Miles— nunca puede guardarse como si
-            // fueran horas. El dato faltante es preferible al dato falso: se
-            // rechaza con motivo visible en vez de dejarla pasar o perderla
-            // en silencio.
-            if (preg_match(self::LECTURA_EN_MILLAS, $resto) === 1) {
-                $r['millas'] = true;
-                $r['millasRaw'] = $r['millasRaw'] !== '' ? $r['millasRaw'] : $trim;
             }
 
             // Defecto D (revisado): el piso de "más de 3 años" castigaba el
@@ -305,7 +271,7 @@ class ImportPmReportFromText extends Command
             // su propio último servicio.
             $fechasPorIndice = [];
             foreach ($pares as $indice => $par) {
-                $fecha = $this->fechaDesdeTexto($par[3]);
+                $fecha = $this->fechaDesdeTexto($par[5]);
 
                 if ($fecha !== null && $fechaInforme !== null && ! $this->fechaEsValida($fecha, $fechaInforme)) {
                     $r['tuvoFechaInvalida'] = true;
@@ -340,8 +306,8 @@ class ImportPmReportFromText extends Command
                 }
             }
 
-            if ($r['remaining'] === '' && preg_match('/([0-9][0-9,]*)\s*(Hrs)\.?\s*$/i', $trim, $mm)) {
-                $r['remaining'] = str_replace(',', '', $mm[1]).' '.ucfirst(strtolower($mm[2]));
+            if ($r['remaining'] === '' && preg_match(self::RESTANTES, $trim, $mm)) {
+                $r['remaining'] = str_replace(',', '', $mm[1]).' '.$this->unidadCanonica($mm[2]);
             }
             // "PAST DUE" es el 0 del cliente: el servicio ya venció.
             if ($r['remaining'] === '' && preg_match('/PAST\s*DUE/i', $trim)) {
@@ -357,13 +323,10 @@ class ImportPmReportFromText extends Command
         $descartes = [];
 
         foreach ($registros as $r) {
-            // Defecto B/E: si la máquina se mide en millas o su única lectura
-            // es una estimación entre paréntesis, la fila se rechaza ENTERA
-            // (aunque "remaining" haya matcheado en horas, como MOT02: mezclar
-            // un dato no soportado con uno parcial es más confuso que pedirle
-            // a un humano que la revise a mano).
-            $rechazarPorUnidad = $r['millas'] || $r['estimacionParentesis'];
-            $tieneDatos = ! $rechazarPorUnidad
+            // Defecto E: si la única lectura es una estimación entre paréntesis
+            // la fila se rechaza ENTERA. La unidad (horas / millas) NO se
+            // decide acá sino en el importador, que conoce la máquina.
+            $tieneDatos = ! $r['estimacionParentesis']
                 && ($r['last'] !== '' || $r['reading'] !== '' || $r['remaining'] !== '');
 
             if ($tieneDatos) {
@@ -386,12 +349,11 @@ class ImportPmReportFromText extends Command
             $motivo = match (true) {
                 $r['fueraDeServicio'] => 'fuera de servicio',
                 $r['estimacionParentesis'] => 'estimación entre paréntesis (no firme)',
-                $r['millas'] => 'lectura en millas (no soportado)',
                 $r['tuvoFechaInvalida'] => 'fecha inválida',
                 default => 'sin lectura en el informe',
             };
 
-            $crudo = $r['estimacionRaw'] ?: ($r['millasRaw'] ?: ($r['fechaInvalidaRaw'] ?: $r['crudoDatos']));
+            $crudo = $r['estimacionRaw'] ?: ($r['fechaInvalidaRaw'] ?: $r['crudoDatos']);
 
             $descartes[] = ['id' => $r['id'], 'motivo' => $motivo, 'crudo' => $this->recortar($crudo)];
         }
@@ -487,19 +449,32 @@ class ImportPmReportFromText extends Command
         return $fecha <= $fechaInforme;
     }
 
+    /** 'Hrs' para horas; 'Mi' para cualquier grafía de millas (Mi, Mi., Mls, Ml, Miles). */
+    private function unidadCanonica(string $token): string
+    {
+        return strcasecmp($token, 'Hrs') === 0 ? 'Hrs' : 'Mi';
+    }
+
     /**
-     * @param  array<int, string>  $par
+     * @param  array<int, string>  $par  grupos de PAR_LECTURA
      */
     private function normalizar(array $par): string
     {
         // El año puede venir con 2 o 4 dígitos; el parser del importador espera
-        // la forma "<horas> Hrs <M/D/YY>".
-        $fecha = $par[3];
+        // la forma "<n> <Hrs|Mi> [(<n> <Hrs|Mi>)] <M/D/YY>". El margen entre
+        // paréntesis se conserva: una máquina en millas necesita las millas de
+        // una celda "5700 Hrs (79637 Mi) 8/14/26" y una en horas las horas de
+        // "17309 Mi (2730 Hrs) 4/15/26".
+        $fecha = $par[5];
         if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})$#', $fecha, $f)) {
             $fecha = $f[1].'/'.$f[2].'/'.substr($f[3], -2);
         }
 
-        return str_replace(',', '', $par[1]).' '.ucfirst(strtolower($par[2])).' '.$fecha;
+        $margen = ($par[3] ?? '') !== ''
+            ? ' ('.str_replace(',', '', $par[3]).' '.$this->unidadCanonica($par[4]).')'
+            : '';
+
+        return str_replace(',', '', $par[1]).' '.$this->unidadCanonica($par[2]).$margen.' '.$fecha;
     }
 
     /**

@@ -46,8 +46,9 @@ class FleetExport implements FromCollection, ShouldAutoSize, WithHeadings, WithM
             __('fleet.make'),
             __('fleet.model'),
             __('fleet.location'),
-            __('fleet.current_hours'),
+            __('fleet.current_reading'),
             __('fleet.remaining_hours'),
+            __('fleet.meter_unit'),
             __('fleet.status'),
         ];
 
@@ -70,6 +71,7 @@ class FleetExport implements FromCollection, ShouldAutoSize, WithHeadings, WithM
             $machine->location?->display_name,
             $machine->current_hours,
             $machine->computed_remaining_hours,
+            __($machine->isMiles() ? 'fleet.meter_unit_miles' : 'fleet.meter_unit_hours'),
             __('fleet.status_'.$machine->status),
         ];
 

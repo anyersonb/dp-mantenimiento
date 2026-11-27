@@ -39,5 +39,9 @@ return [
     'vacuum-truck' => 'Camión de succión',
     'water-truck' => 'Camión de agua',
     'wheel-loader' => 'Cargador frontal',
+    'attachment' => 'Implemento (attachment)',
+    'truck' => 'Camión',
+    'service-truck' => 'Camión de servicio',
+    'pick-up-truck' => 'Camioneta pick-up',
 
 ];

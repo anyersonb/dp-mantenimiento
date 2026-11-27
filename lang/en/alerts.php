@@ -25,6 +25,7 @@ return [
 
     'auto_title' => 'Service due soon: :machine',
     'auto_message' => 'Machine :machine has :hours h left to its next scheduled service.',
+    'auto_message_miles' => 'Machine :machine has :hours mi left to its next scheduled service.',
 
     'checklist_title' => 'Checklist alert: :machine (:code)',
 
@@ -33,6 +34,6 @@ return [
 
     'mail_subject' => ':count machine(s) due for service',
     'mail_heading' => 'Machines due for service',
-    'mail_intro' => ':count machine(s) are within 100 hours of their next scheduled service.',
+    'mail_intro' => ':count machine(s) are inside the early warning of their next scheduled service.',
     'mail_cta' => 'Open the fleet dashboard',
 ];

@@ -43,18 +43,41 @@ class ViewMachine extends ViewRecord
                 ->schema([
                     Components\TextEntry::make('status')->label(__('fleet.status'))->badge()
                         ->formatStateUsing(fn ($state) => __('fleet.status_'.$state)),
-                    Components\TextEntry::make('current_hours')->label(__('fleet.current_hours'))
-                        ->formatStateUsing(fn ($state) => $state !== null ? number_format($state).' h' : '—'),
-                    Components\TextEntry::make('last_service_hours')->label(__('fleet.last_service_hours'))
-                        ->formatStateUsing(fn ($state) => $state !== null ? number_format($state).' h' : '—'),
+                    Components\TextEntry::make('meter_unit')->label(__('fleet.meter_unit'))
+                        ->formatStateUsing(fn ($state) => __($state === Machine::UNIT_MILES ? 'fleet.meter_unit_miles' : 'fleet.meter_unit_hours')),
+                    Components\TextEntry::make('current_hours')
+                        ->label(fn (Machine $r) => __($r->isMiles() ? 'fleet.current_miles' : 'fleet.current_hours'))
+                        ->placeholder('—')
+                        ->formatStateUsing(fn ($state, Machine $r) => $r->formatMeter($state)),
+                    Components\TextEntry::make('last_service_hours')
+                        ->label(fn (Machine $r) => __($r->isMiles() ? 'fleet.last_service_miles' : 'fleet.last_service_hours'))
+                        ->placeholder('—')
+                        ->formatStateUsing(fn ($state, Machine $r) => $r->formatMeter($state)),
                     Components\TextEntry::make('computed_remaining_hours')->label(__('fleet.remaining_hours'))->badge()
-                        ->formatStateUsing(fn ($state) => $state === null ? '—' : number_format($state).' h')
+                        // A null state is never formatted by Filament, so N/A must be the state itself.
+                        ->getStateUsing(fn (Machine $r) => $r->hourmeter_status === 'na'
+                            ? __('fleet.remaining_na')
+                            : $r->computed_remaining_hours)
+                        ->formatStateUsing(fn ($state, Machine $r) => $r->hourmeter_status === 'na'
+                            ? __('fleet.remaining_na')
+                            : $r->formatMeter($state))
                         ->color(fn (Machine $r) => match ($r->service_status) {
                             'overdue' => 'danger', 'due_soon' => 'warning', 'ok' => 'success', default => 'gray',
                         }),
-                    Components\TextEntry::make('service_interval_hours')->label(__('fleet.service_interval'))->suffix(' h'),
+                    Components\TextEntry::make('service_interval_hours')->label(__('fleet.service_interval'))
+                        ->formatStateUsing(fn ($state, Machine $r) => $r->formatMeter($state)),
+                    Components\TextEntry::make('alert_threshold')->label(__('fleet.alert_threshold'))
+                        ->state(fn (Machine $r) => $r->formatMeter($r->alertThreshold())),
                     Components\TextEntry::make('hourmeter_status')->label(__('fleet.hourmeter_status'))->badge()
-                        ->color(fn ($state) => $state === 'ok' ? 'success' : 'warning'),
+                        ->formatStateUsing(fn ($state) => match ($state) {
+                            'ok' => __('fleet.hm_ok'),
+                            'broken' => __('fleet.hm_broken'),
+                            'no_info' => __('fleet.hm_no_info'),
+                            'na' => __('fleet.hm_na'),
+                            'replaced' => __('fleet.hm_replaced'),
+                            default => $state,
+                        })
+                        ->color(fn ($state) => match ($state) { 'ok' => 'success', 'na' => 'gray', default => 'warning' }),
                     Components\TextEntry::make('last_service_date')->label(__('fleet.last_service_date'))->date(),
                     Components\TextEntry::make('current_hours_date')->label(__('fleet.current_hours_date'))->date(),
                 ]),

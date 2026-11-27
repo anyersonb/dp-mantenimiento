@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\LogsPapeleraActivity;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -95,11 +96,152 @@ class Machine extends Model
         'remaining_anchor_hours' => 'integer',
         'remaining_anchor_at_hours' => 'integer',
         'hours_adjustment' => 'integer',
+        'alert_threshold' => 'integer',
         'gallery' => 'array',
     ];
 
-    // Umbral de alerta: faltan <= 100 h para el próximo servicio
-    public const ALERT_THRESHOLD = 100;
+    /**
+     * Unidades en que se puede medir una máquina (UNA por máquina).
+     *
+     * SEMÁNTICA DE LAS COLUMNAS `*_hours`: guardan "unidades del medidor de ESA
+     * máquina". En una máquina `hours` son horas del horómetro; en una `miles`
+     * son millas del odómetro. Así se mantuvieron los nombres de columna
+     * (current_hours, last_service_hours, service_interval_hours,
+     * remaining_hours, anclas, hours_adjustment, horometer_readings.hours) sin
+     * un renombre masivo. Nunca se suman ni se comparan entre máquinas de
+     * unidades distintas, y la unidad no puede cambiar bajo el historial
+     * (ver MachineObserver y HourmeterReplacementService).
+     */
+    public const UNIT_HOURS = 'hours';
+
+    public const UNIT_MILES = 'miles';
+
+    public const METER_UNITS = [self::UNIT_HOURS, self::UNIT_MILES];
+
+    /** Tope de una columna `int unsigned` (alert_threshold). */
+    public const UNSIGNED_INT_MAX = 4294967295;
+
+    /**
+     * Aviso anticipado por defecto SOLO para horas. Antes era
+     * `Machine::ALERT_THRESHOLD` y estaba cableado en 7 lugares. Para millas
+     * no existe default a propósito: inventar un número de millas sería
+     * publicar un dato que el cliente no dio.
+     */
+    public const DEFAULT_ALERT_THRESHOLD_HOURS = 100;
+
+    /**
+     * Permiso transitorio para que `HourmeterReplacementService` cambie la
+     * unidad (inicia escala nueva); cualquier otro camino lo bloquea el
+     * observer cuando hay historial. No es un atributo persistido.
+     */
+    public bool $allowMeterUnitChange = false;
+
+    public function isMiles(): bool
+    {
+        return $this->meter_unit === self::UNIT_MILES;
+    }
+
+    /** 'hours' | 'miles'. Una máquina sin el atributo cargado (select parcial) cae a horas. */
+    public function meterUnit(): string
+    {
+        return $this->isMiles() ? self::UNIT_MILES : self::UNIT_HOURS;
+    }
+
+    /** Sufijo corto de la unidad: "h" o "mi" (traducible). */
+    public function meterSuffix(): string
+    {
+        return self::suffixFor($this->meterUnit());
+    }
+
+    public static function suffixFor(?string $unit): string
+    {
+        return $unit === self::UNIT_MILES ? __('fleet.unit_suffix_miles') : __('fleet.unit_suffix_hours');
+    }
+
+    /**
+     * Unidad de una máquina por id, para formularios que solo conocen el
+     * `machine_id` elegido (OT, reporte de campo). Una consulta por llamada
+     * (sin caché estática: sobreviviría entre tests y entre requests de un worker).
+     */
+    public static function meterUnitOf(mixed $id): string
+    {
+        if (blank($id)) {
+            return self::UNIT_HOURS;
+        }
+
+        return static::query()->whereKey($id)->value('meter_unit') ?? self::UNIT_HOURS;
+    }
+
+    /** "1,234 h" / "1,234 mi", o "—" si no hay valor. */
+    public function formatMeter(?int $value): string
+    {
+        return $value === null ? '—' : number_format($value).' '.$this->meterSuffix();
+    }
+
+    /**
+     * Aviso anticipado de servicio de ESTA máquina, en unidades de su medidor.
+     * Horas: el valor configurado o 100 por defecto. Millas: el valor
+     * configurado, o NULL (= sin aviso) si falta; nunca un número inventado.
+     */
+    public function alertThreshold(): ?int
+    {
+        if ($this->alert_threshold !== null) {
+            return (int) $this->alert_threshold;
+        }
+
+        return $this->isMiles() ? null : self::DEFAULT_ALERT_THRESHOLD_HOURS;
+    }
+
+    /**
+     * Máquinas dentro de su aviso de servicio, en SQL (tabla, widget, filtro).
+     * Es la versión en consulta de `alertThreshold()`: la misma regla, una sola
+     * definición de "próxima a servicio" para pantalla y para el motor.
+     *
+     * @param  Builder<Machine>  $query
+     */
+    public function scopeDueSoon($query): void
+    {
+        $query->where('hourmeter_status', '!=', 'na')
+            ->whereNotNull('remaining_hours')
+            ->where(function ($q) {
+                $q->where(fn ($h) => $h->whereNull('alert_threshold')
+                    ->where('meter_unit', self::UNIT_HOURS)
+                    ->where('remaining_hours', '<=', self::DEFAULT_ALERT_THRESHOLD_HOURS))
+                    ->orWhere(fn ($t) => $t->whereNotNull('alert_threshold')
+                        ->whereColumn('remaining_hours', '<=', 'alert_threshold'));
+            });
+    }
+
+    /**
+     * ¿Tiene lecturas o valores del medidor ya cargados? Si sí, cambiar la
+     * unidad mezclaría escalas (horas viejas leídas como millas).
+     */
+    public function hasMeterHistory(): bool
+    {
+        if (! $this->exists) {
+            return false;
+        }
+
+        // getOriginal(): lo que hay en la base, no lo que el formulario acaba
+        // de asignar en memoria.
+        foreach (['current_hours', 'last_service_hours', 'remaining_hours', 'remaining_anchor_hours'] as $column) {
+            if ($this->getOriginal($column) !== null) {
+                return true;
+            }
+        }
+
+        if ($this->readings()->exists()) {
+            return true;
+        }
+
+        // Una OT con horas de apertura o un reporte de campo con lectura también
+        // son valores del medidor en la escala vigente: al cerrar la OT,
+        // `WorkOrderCompletionService::serviceHours()` los escribiría como
+        // lectura de la máquina en la unidad nueva (horas guardadas como
+        // millas). `withTrashed()`: una OT en la papelera se puede restaurar.
+        return $this->workOrders()->withTrashed()->whereNotNull('hours_at_open')->exists()
+            || $this->fieldReports()->whereNotNull('hours')->exists();
+    }
 
     /**
      * Los estados posibles de una máquina, en el mismo orden y con los mismos
@@ -158,7 +300,7 @@ class Machine extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['id_code', 'status', 'current_hours', 'current_location_id', 'last_service_hours'])
+            ->logOnly(['id_code', 'status', 'current_hours', 'current_location_id', 'last_service_hours', 'meter_unit', 'alert_threshold', 'hourmeter_status'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
@@ -214,6 +356,12 @@ class Machine extends Model
      */
     public function getComputedRemainingHoursAttribute(): ?int
     {
+        // Sin medidor (N/A): gana sobre el valor guardado, que NO se toca (si vuelve a
+        // 'ok' el ancla reaparece intacta).
+        if ($this->hourmeter_status === 'na') {
+            return null;
+        }
+
         // Prioriza el valor del PM Service Report (verificado a mano por el equipo DP).
         // Se recalcula en vivo solo cuando el reporte no trajo el dato pero sí hay lecturas.
         if ($this->remaining_hours !== null) {
@@ -242,7 +390,7 @@ class Machine extends Model
      */
     public function calculateRemainingHours(): ?int
     {
-        if (in_array($this->hourmeter_status, ['broken', 'no_info'], true)) {
+        if (in_array($this->hourmeter_status, ['broken', 'no_info', 'na'], true)) {
             return null;
         }
 
@@ -336,6 +484,10 @@ class Machine extends Model
     {
         $readings = $this->readings()
             ->when($this->hours_scale_since, fn ($q) => $q->where('read_at', '>=', $this->hours_scale_since))
+            // Y solo en la unidad vigente: la frontera de escala es una fecha, así
+            // que una lectura en horas tomada HOY antes de pasar a millas caería
+            // del lado nuevo. La unidad la deja fuera sin depender del día.
+            ->where('unit', $this->meterUnit())
             ->orderByDesc('hours')
             ->orderByDesc('read_at')
             ->get(['hours', 'read_at']);
@@ -405,7 +557,9 @@ class Machine extends Model
     {
         $r = $this->computed_remaining_hours;
 
-        return $r !== null && $r <= self::ALERT_THRESHOLD;
+        $threshold = $this->alertThreshold();
+
+        return $r !== null && $threshold !== null && $r <= $threshold;
     }
 
     public function getIsOverdueAttribute(): bool
@@ -428,7 +582,8 @@ class Machine extends Model
         if ($r <= 0) {
             return 'overdue';
         }
-        if ($r <= self::ALERT_THRESHOLD) {
+        $threshold = $this->alertThreshold();
+        if ($threshold !== null && $r <= $threshold) {
             return 'due_soon';
         }
 

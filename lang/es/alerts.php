@@ -25,6 +25,7 @@ return [
 
     'auto_title' => 'Próximo a servicio: :machine',
     'auto_message' => 'La máquina :machine tiene :hours h restantes para su próximo servicio programado.',
+    'auto_message_miles' => 'La máquina :machine tiene :hours mi restantes para su próximo servicio programado.',
 
     'checklist_title' => 'Alerta de checklist: :machine (:code)',
 
@@ -33,6 +34,6 @@ return [
 
     'mail_subject' => ':count máquina(s) próxima(s) a servicio',
     'mail_heading' => 'Máquinas próximas a servicio',
-    'mail_intro' => ':count máquina(s) están a 100 horas o menos de su próximo servicio programado.',
+    'mail_intro' => ':count máquina(s) están dentro del aviso anticipado de su próximo servicio programado.',
     'mail_cta' => 'Abrir el panel de flota',
 ];

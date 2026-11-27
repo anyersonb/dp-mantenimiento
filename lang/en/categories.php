@@ -44,5 +44,9 @@ return [
     'vacuum-truck' => 'Vacuum Truck',
     'water-truck' => 'Water Truck',
     'wheel-loader' => 'Wheel Loader',
+    'attachment' => 'Attachment',
+    'truck' => 'Truck',
+    'service-truck' => 'Service Truck',
+    'pick-up-truck' => 'Pick Up Truck',
 
 ];

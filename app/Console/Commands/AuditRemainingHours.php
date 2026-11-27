@@ -84,7 +84,7 @@ class AuditRemainingHours extends Command
      */
     private function expectedRemaining(Machine $machine): ?int
     {
-        if (in_array($machine->hourmeter_status, ['broken', 'no_info'], true)) {
+        if (in_array($machine->hourmeter_status, ['broken', 'no_info', 'na'], true)) {
             return null;
         }
 

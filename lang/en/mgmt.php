@@ -35,7 +35,7 @@ return [
     'subject_machine' => 'Machine',
     'subject_work_order' => 'Work order',
     'subject_role' => 'Role',
-    'subject_horometer_reading' => 'Hour meter reading',
+    'subject_horometer_reading' => 'Meter reading',
     'subject_id' => 'Record #',
     'changes' => 'Changes',
     'properties' => 'Details',
@@ -48,7 +48,7 @@ return [
     'event_deleted' => 'Deleted',
     'event_approved' => 'Approved',
     'event_imported' => 'Imported',
-    'event_hourmeter_replaced' => 'Hour meter replacement',
+    'event_hourmeter_replaced' => 'Meter replacement',
     'event_location_moved' => 'Machine moved',
     'event_location_confirmed' => 'Location confirmed',
 
@@ -110,9 +110,9 @@ return [
     'user_password_generated_log' => 'A new password was generated for :user',
     'role_deleted_log' => 'Role :role was deleted and :count user(s) were moved',
 
-    'import_duplicate_row' => ':machine appears more than once in the report: the :kept_hours h reading of :kept_date is used and the :dropped_hours h reading of :dropped_date is dropped. Review the file with the client.',
-    'import_incoherent_reading' => ':machine: the :hours h reading of :date contradicts the history (:reason). The reading was NOT loaded; the rest of the row was.',
-    'import_stale_reading' => ':machine: the report brings :report_hours h from :report_date, older than the :kept_hours h the machine already had. The :kept_hours h are kept and remaining hours are recomputed from the report anchor.',
+    'import_duplicate_row' => ':machine appears more than once in the report: the :kept_hours :unit reading of :kept_date is used and the :dropped_hours :unit reading of :dropped_date is dropped. Review the file with the client.',
+    'import_incoherent_reading' => ':machine: the :hours :unit reading of :date contradicts the history (:reason). The reading was NOT loaded; the rest of the row was.',
+    'import_stale_reading' => ':machine: the report brings :report_hours :unit from :report_date, older than the :kept_hours :unit the machine already had. The :kept_hours :unit are kept and remaining hours are recomputed from the report anchor.',
 
     /*
      * Importer warnings. These were hardcoded in Spanish inside
@@ -150,4 +150,14 @@ return [
     'trash_force_delete_confirm_mismatch' => "The text doesn't match. Nothing was deleted.",
     'trash_force_delete_bulk_confirm_label' => 'Type :count to confirm',
     'trash_force_delete_bulk_confirm_help' => 'Type the number of selected records to enable permanently deleting all of them.',
+
+    // Meter replacement with unit (already stored keys do not change)
+    'odometer_replaced_log' => 'Odometer replaced on :machine: :old mi (old) -> :new mi (new)',
+    'meter_replaced_hours_to_miles_log' => 'Meter replaced on :machine, now in miles: :old h (old, in hours) -> :new mi (new)',
+    'meter_replaced_miles_to_hours_log' => 'Meter replaced on :machine, now in hours: :old mi (old, in miles) -> :new h (new)',
+
+    // PM import: the unit of the cell must be the machine unit
+    'import_unit_name_hours' => 'hours',
+    'import_unit_name_miles' => 'miles',
+    'import_unit_mismatch' => ':machine (row :row): the report brings ":raw" in :found, but this machine is measured in :expected. The row was NOT loaded: units are never converted. If the machine unit is wrong, fix it on its page and import again.',
 ];

@@ -219,6 +219,35 @@ class WorkOrder extends Model
     }
 
     /**
+     * Opciones de `service_tier` para la máquina elegida. Las de horas
+     * (500/1000/2000/4000) son una escalera de HORAS: una máquina en millas
+     * no las recibe. Para millas se ofrece reparación, upgrade y UN escalón
+     * preventivo: su propio intervalo de servicio ("5000 mi"), que ya es un
+     * dato configurado por el cliente. No se inventa una escalera de millas.
+     * Sin máquina elegida (o en horas) todo sigue igual que antes.
+     *
+     * @return array<string, string>
+     */
+    public static function serviceTierOptionsForMachine(?Machine $machine): array
+    {
+        if ($machine === null || ! $machine->isMiles()) {
+            return self::serviceTierOptions();
+        }
+
+        $options = [];
+
+        if ($machine->service_interval_hours) {
+            $interval = $machine->service_interval_hours.' mi';
+            $options[$interval] = $interval;
+        }
+
+        $options[self::SERVICE_TIER_REPAIR] = __('wo.service_tier_repair');
+        $options[self::SERVICE_TIER_UPGRADE] = __('wo.service_tier_upgrade');
+
+        return $options;
+    }
+
+    /**
      * Etiqueta lista para mostrar. Un tier que no está en la lista de arriba
      * (una OT vieja creada desde una alerta, con horas libres tipo "750" —
      * cualquier entero que un administrador haya puesto en

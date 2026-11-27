@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Machine;
+use App\Models\MachinePart;
 use App\Models\User;
 use App\Support\LocalizedText;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,12 @@ use Illuminate\Support\Facades\DB;
  * con la anterior. Este servicio registra el evento, re-ancla el seguimiento
  * de servicio a la escala nueva y deja todo en un evento propio de la
  * bitácora (no un "updated" más).
+ *
+ * También es el ÚNICO camino para cambiar la unidad del medidor de una máquina
+ * que ya tiene historial (horas <-> millas): el instrumento nuevo arranca una
+ * escala nueva, así que el cambio de unidad entra con las mismas garantías
+ * (frontera `hours_scale_since`, ancla nueva, evento propio en la bitácora) y
+ * nunca reinterpreta lecturas viejas en la unidad nueva.
  */
 class HourmeterReplacementService
 {
@@ -22,13 +29,63 @@ class HourmeterReplacementService
         int $newInitialHours,
         ?string $note,
         ?User $causer,
+        ?string $newUnit = null,
+        ?int $newServiceInterval = null,
+        ?int $newAlertThreshold = null,
     ): Machine {
-        return DB::transaction(function () use ($machine, $oldFinalHours, $newInitialHours, $note, $causer) {
+        $unitChanges = $newUnit !== null && $newUnit !== $machine->meterUnit();
+
+        if ($unitChanges) {
+            // Misma exigencia que el formulario: el intervalo y el aviso del
+            // medidor nuevo no se heredan de la unidad vieja.
+            if ($newUnit === Machine::UNIT_MILES && ($newServiceInterval === null || $newServiceInterval < 1 || $newAlertThreshold === null || $newAlertThreshold < 1)) {
+                throw new \InvalidArgumentException('A miles meter needs its own service interval and alert threshold.');
+            }
+            if (! in_array($newUnit, Machine::METER_UNITS, true)) {
+                throw new \InvalidArgumentException("Unknown meter unit [{$newUnit}].");
+            }
+
+            $effectiveInterval = $newServiceInterval ?? $machine->service_interval_hours;
+            if ($newAlertThreshold !== null && $effectiveInterval !== null && $newAlertThreshold >= $effectiveInterval) {
+                throw new \InvalidArgumentException('The alert threshold must be lower than the service interval.');
+            }
+        }
+
+        return DB::transaction(function () use ($machine, $oldFinalHours, $newInitialHours, $note, $causer, $unitChanges, $newUnit, $newServiceInterval, $newAlertThreshold) {
+            $oldUnit = $machine->meterUnit();
+            $clearedParts = [];
+
+            if ($unitChanges) {
+                $machine->allowMeterUnitChange = true;
+                $machine->meter_unit = $newUnit;
+                $machine->service_interval_hours = $newServiceInterval ?? $machine->service_interval_hours;
+                $machine->alert_threshold = $newAlertThreshold;
+
+                // El intervalo de cambio de las partes (`change_interval_hours`)
+                // está en la escala vieja ("250 h" pasaría a leerse "250 mi").
+                // NO se convierte (no hay equivalencia honesta entre horas y
+                // millas) ni se deja con la unidad nueva puesta: se vacía y los
+                // valores viejos quedan en la bitácora de este evento para que
+                // se carguen de nuevo en la unidad nueva.
+                $clearedParts = MachinePart::query()->where('machine_id', $machine->id)
+                    ->whereNotNull('change_interval_hours')
+                    ->pluck('change_interval_hours', 'id')
+                    ->all();
+
+                if ($clearedParts !== []) {
+                    MachinePart::query()->where('machine_id', $machine->id)->whereNotNull('change_interval_hours')->update(['change_interval_hours' => null]);
+                }
+            }
+
             // "hours_adjustment" sigue significando "súmale esto a current_hours
             // para saber las horas reales acumuladas" (valor de reventa,
             // garantías, informes — sec. 2.1). Se recalcula para que ese total
             // no se pierda al reiniciar el contador en la escala nueva.
-            $machine->hours_adjustment = $oldFinalHours + $machine->hours_adjustment - $newInitialHours;
+            // Con cambio de unidad el "total acumulado" viejo no se puede
+            // sumar en la unidad nueva: el ajuste arranca en 0.
+            $machine->hours_adjustment = $unitChanges
+                ? 0
+                : $oldFinalHours + $machine->hours_adjustment - $newInitialHours;
 
             $machine->hourmeter_status = 'replaced';
             $machine->current_hours = $newInitialHours;
@@ -67,6 +124,7 @@ class HourmeterReplacementService
             // y se deja únicamente el evento manual de abajo.
             $machine->disableLogging()->save();
             $machine->enableLogging();
+            $machine->allowMeterUnitChange = false;
 
             activity()
                 ->performedOn($machine)
@@ -75,9 +133,13 @@ class HourmeterReplacementService
                 ->withProperties([
                     'old_final_hours' => $oldFinalHours,
                     'new_initial_hours' => $newInitialHours,
+                    'old_unit' => $oldUnit,
+                    'new_unit' => $machine->meterUnit(),
+                    // part id => intervalo anterior (en la unidad vieja), solo si cambió la unidad.
+                    'cleared_part_intervals' => $clearedParts,
                     'note' => $note,
                 ])
-                ->log(LocalizedText::of('mgmt.hourmeter_replaced_log', [
+                ->log(LocalizedText::of($this->logKey($oldUnit, $machine->meterUnit()), [
                     'machine' => $machine->id_code,
                     'old' => $oldFinalHours,
                     'new' => $newInitialHours,
@@ -85,5 +147,22 @@ class HourmeterReplacementService
 
             return $machine;
         });
+    }
+
+    /**
+     * Clave de la bitácora. Las claves ya persistidas (horas -> horas) no
+     * cambian; el cambio de unidad tiene la suya.
+     */
+    private function logKey(string $oldUnit, string $newUnit): string
+    {
+        if ($oldUnit === $newUnit) {
+            return $newUnit === Machine::UNIT_MILES
+                ? 'mgmt.odometer_replaced_log'
+                : 'mgmt.hourmeter_replaced_log';
+        }
+
+        return $newUnit === Machine::UNIT_MILES
+            ? 'mgmt.meter_replaced_hours_to_miles_log'
+            : 'mgmt.meter_replaced_miles_to_hours_log';
     }
 }
