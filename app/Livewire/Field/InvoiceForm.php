@@ -90,6 +90,8 @@ class InvoiceForm extends Component
         $this->machineLabel = $machine->id_code;
         $this->search = '';
         $this->machineResults = [];
+        // QA 27-nov: el "Elija una máquina" de un envío anterior quedaba a la vista.
+        $this->resetErrorBag('machineId');
     }
 
     public function clearMachine(): void
