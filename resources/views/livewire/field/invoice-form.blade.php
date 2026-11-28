@@ -31,7 +31,7 @@
             @error('machineId') <div class="error-msg">{{ $message }}</div> @enderror
 
             <label for="invoice-date">{{ __('invoices.field_date') }}</label>
-            <input id="invoice-date" type="date" wire:model="invoiceDate" max="{{ now()->toDateString() }}" required>
+            <input id="invoice-date" type="date" wire:model="invoiceDate" max="{{ \App\Livewire\Field\InvoiceForm::localToday() }}" required>
             @error('invoiceDate') <div class="error-msg">{{ $message }}</div> @enderror
 
             <label>{{ __('invoices.field_files') }}</label>

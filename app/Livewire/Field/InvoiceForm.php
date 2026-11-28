@@ -57,11 +57,23 @@ class InvoiceForm extends Component
 
     public bool $submitted = false;
 
+    /**
+     * "Hoy" en el huso de la operación (Florida). La app corre en UTC (E6-16,
+     * sistémico): de noche en Florida ya es mañana en UTC y la factura nacía con
+     * fecha de mañana (visto en el humo de PROD del 27-nov).
+     */
+    public const BUSINESS_TZ = 'America/New_York';
+
+    public static function localToday(): string
+    {
+        return now(self::BUSINESS_TZ)->toDateString();
+    }
+
     public function mount(): void
     {
         abort_unless(Auth::user()->can('submit_invoice'), 403);
 
-        $this->invoiceDate = now()->toDateString();
+        $this->invoiceDate = self::localToday();
     }
 
     public function updatedSearch(): void
@@ -158,7 +170,7 @@ class InvoiceForm extends Component
     {
         return [
             'machineId' => ['required', 'integer', Rule::exists('machines', 'id')->where('status', 'active')->whereNull('deleted_at')],
-            'invoiceDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:today', 'after:2000-01-01'],
+            'invoiceDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.self::localToday(), 'after:2000-01-01'],
             'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
             'files.*' => $this->fileRules(),
             // decimal(10,2): tope 99,999,999.99 (SQLite no lo haría cumplir, MySQL sí).
@@ -268,7 +280,7 @@ class InvoiceForm extends Component
             'total', 'vendor', 'note', 'submitted',
         ]);
         $this->resetErrorBag();
-        $this->invoiceDate = now()->toDateString();
+        $this->invoiceDate = self::localToday();
     }
 
     public function render()
