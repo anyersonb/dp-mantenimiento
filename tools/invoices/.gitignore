@@ -1,0 +1,5 @@
+# Solo se versionan los scripts. Datos de facturas del cliente, estado y capturas quedan locales.
+runs/
+*.png
+*.json
+__pycache__/
