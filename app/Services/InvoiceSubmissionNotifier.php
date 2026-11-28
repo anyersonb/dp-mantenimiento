@@ -48,7 +48,16 @@ class InvoiceSubmissionNotifier
             return;
         }
 
-        if ($recipients->isEmpty()) {
+        // Destinatarios: usuarios con el permiso + extras de config (INVOICE_NOTIFY_TO),
+        // sin duplicar por correo. Los extras reciben el idioma de `alerts.digest_locale`.
+        $targets = $recipients->map(fn ($u) => ['email' => $u->email, 'locale' => $u->locale ?: config('app.locale'), 'user_id' => $u->id])->values();
+        foreach ((array) config('alerts.invoice_extra_recipients', []) as $extra) {
+            if (! $targets->contains(fn ($t) => strcasecmp($t['email'], $extra) === 0)) {
+                $targets->push(['email' => $extra, 'locale' => config('alerts.digest_locale', 'es'), 'user_id' => null]);
+            }
+        }
+
+        if ($targets->isEmpty()) {
             Log::warning('invoice_submission.no_mail_recipients', ['invoice_submission_id' => $submission->id]);
 
             return;
@@ -56,15 +65,16 @@ class InvoiceSubmissionNotifier
 
         $attach = (int) $submission->files->sum('size') < self::MAX_ATTACH_BYTES;
 
-        foreach ($recipients as $recipient) {
+        foreach ($targets as $recipient) {
             try {
-                Mail::to($recipient->email)
-                    ->locale($recipient->locale ?: config('app.locale'))
+                Mail::to($recipient['email'])
+                    ->locale($recipient['locale'])
                     ->send(new InvoiceSubmittedMail($submission, $attach));
             } catch (Throwable $e) {
                 Log::error('invoice_submission.mail_failed', [
                     'invoice_submission_id' => $submission->id,
-                    'user_id' => $recipient->id,
+                    'user_id' => $recipient['user_id'],
+                    'email' => $recipient['email'],
                     'error' => $e->getMessage(),
                 ]);
             }

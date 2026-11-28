@@ -27,6 +27,16 @@ return [
         explode(',', (string) env('ALERTS_DIGEST_TO', ''))
     ), fn (string $email) => $email !== '')),
 
+    /*
+     * Destinatarios EXTRA del aviso de "factura subida" (además de los usuarios
+     * con `receive_invoice_submissions`), separados por coma.
+     * Ej.: INVOICE_NOTIFY_TO="ops@ejemplo.com".
+     */
+    'invoice_extra_recipients' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('INVOICE_NOTIFY_TO', ''))
+    ), fn (string $email) => $email !== '')),
+
     /* Idioma del correo para destinatarios que no son usuarios (es|en). */
     'digest_locale' => env('ALERTS_DIGEST_LOCALE', 'es'),
 ];

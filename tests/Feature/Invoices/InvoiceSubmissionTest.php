@@ -159,6 +159,20 @@ class InvoiceSubmissionTest extends TestCase
         $this->assertDatabaseCount('invoice_submission_files', 1);
     }
 
+    public function test_extra_recipients_from_config_also_get_the_email_without_duplicates(): void
+    {
+        Mail::fake();
+        $admin = $this->user('admin@dp.local');
+        config(['alerts.invoice_extra_recipients' => ['extra@example.com', strtoupper($admin->email)]]);
+        $submission = $this->submission($this->machine(), [], 1);
+
+        app(\App\Services\InvoiceSubmissionNotifier::class)->notify($submission->fresh());
+
+        Mail::assertSent(InvoiceSubmittedMail::class, fn ($mail) => $mail->hasTo('extra@example.com'));
+        Mail::assertSent(InvoiceSubmittedMail::class, fn ($mail) => $mail->hasTo($admin->email));
+        Mail::assertSent(InvoiceSubmittedMail::class, 2);
+    }
+
     public function test_big_attachments_are_not_attached_only_linked(): void
     {
         Mail::fake();
