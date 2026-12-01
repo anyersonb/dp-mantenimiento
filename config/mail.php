@@ -65,6 +65,16 @@ return [
             'transport' => 'resend',
         ],
 
+        // Microsoft Graph (tenant de DP): el hosting bloquea SMTP saliente y
+        // solo deja salir HTTPS. Ver App\Mail\Transport\MicrosoftGraphTransport.
+        'microsoft-graph' => [
+            'transport' => 'microsoft-graph',
+            'tenant_id' => env('MSGRAPH_TENANT_ID'),
+            'client_id' => env('MSGRAPH_CLIENT_ID'),
+            'client_secret' => env('MSGRAPH_CLIENT_SECRET'),
+            'sender' => env('MSGRAPH_SENDER', env('MAIL_FROM_ADDRESS')),
+        ],
+
         'sendmail' => [
             'transport' => 'sendmail',
             'path' => env('MAIL_SENDMAIL_PATH', '/usr/sbin/sendmail -bs -i'),
@@ -114,5 +124,13 @@ return [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
+
+
+    /*
+    | Tamaño máximo (bytes) de los adjuntos de un correo. Por encima se manda
+    | solo el enlace al panel. Microsoft Graph rechaza mensajes de más de
+    | ~4 MB codificados, así que con ese transporte conviene ~2.8 MB.
+    */
+    'max_attachment_bytes' => (int) env('MAIL_MAX_ATTACHMENT_BYTES', 15 * 1024 * 1024),
 
 ];

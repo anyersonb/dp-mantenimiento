@@ -18,7 +18,9 @@ use App\Observers\WorkOrderObserver;
 use App\Observers\WorkOrderPartObserver;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
+use App\Mail\Transport\MicrosoftGraphTransport;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -30,6 +32,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Correo por Microsoft Graph (HTTPS): el hosting bloquea SMTP saliente.
+        Mail::extend('microsoft-graph', fn (array $config) => new MicrosoftGraphTransport(
+            (string) $config['tenant_id'],
+            (string) $config['client_id'],
+            (string) $config['client_secret'],
+            (string) $config['sender'],
+        ));
+
         // Motor de alertas: cada lectura de horómetro recalcula la máquina y puede
         // disparar una alerta de servicio (ver Etapa 02).
         HorometerReading::observe(HorometerReadingObserver::class);

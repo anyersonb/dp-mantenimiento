@@ -63,7 +63,7 @@ class InvoiceSubmissionNotifier
             return;
         }
 
-        $attach = (int) $submission->files->sum('size') < self::MAX_ATTACH_BYTES;
+        $attach = (int) $submission->files->sum('size') < (int) config('mail.max_attachment_bytes', self::MAX_ATTACH_BYTES);
 
         foreach ($targets as $recipient) {
             try {
