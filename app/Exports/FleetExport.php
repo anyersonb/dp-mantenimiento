@@ -9,6 +9,7 @@ use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStrictNullComparison;
 
 /**
  * Excel export of the fleet status listing.
@@ -16,8 +17,11 @@ use Maatwebsite\Excel\Concerns\WithMapping;
  * Cost columns are only included when the exporting user has the
  * "view_costs" permission (per the confirmed client rule that
  * foreman/operators must never see money figures).
+ *
+ * WithStrictNullComparison: without it Laravel Excel writes 0 as a blank
+ * cell, so a machine that is DUE (0 remaining) looked like "no data".
  */
-class FleetExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping
+class FleetExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStrictNullComparison
 {
     public function __construct(private readonly bool $includeCosts) {}
 
