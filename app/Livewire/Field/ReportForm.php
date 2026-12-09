@@ -67,7 +67,7 @@ class ReportForm extends Component
             ? []
             : Machine::query()
                 ->where('id_code', 'like', "%{$this->search}%")
-                ->orderBy('id_code')
+                ->orderForDisplay()
                 ->limit(8)
                 ->get(['id', 'id_code', 'current_location_id'])
                 ->toArray();

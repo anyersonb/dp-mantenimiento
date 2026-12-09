@@ -84,7 +84,7 @@ class InvoiceForm extends Component
             : Machine::query()
                 ->where('status', 'active')
                 ->where('id_code', 'like', '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $this->search).'%')
-                ->orderBy('id_code')
+                ->orderForDisplay()
                 ->limit(8)
                 ->get(['id', 'id_code'])
                 ->toArray();
