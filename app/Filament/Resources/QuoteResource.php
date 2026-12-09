@@ -159,7 +159,7 @@ class QuoteResource extends Resource
                         ->label(__('mgmt.title'))->required()->maxLength(255)->columnSpanFull(),
                     Forms\Components\Select::make('machine_id')
                         ->label(__('mgmt.machine'))
-                        ->relationship('machine', 'id_code')->searchable()->preload(),
+                        ->relationship('machine', 'id_code', modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderForDisplay())->searchable()->preload(),
                     Forms\Components\Select::make('work_order_id')
                         ->label(__('mgmt.work_order'))
                         ->relationship('workOrder', 'code')->searchable()->preload(),

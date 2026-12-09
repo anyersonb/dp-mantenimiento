@@ -177,7 +177,7 @@ class Reports extends Page implements HasForms
                             ->label(__('reports.machines'))
                             ->helperText(__('reports.machines_help'))
                             ->multiple()->searchable()->preload()->live()
-                            ->options(fn () => Machine::query()->orderBy('id_code')
+                            ->options(fn () => Machine::query()->orderForDisplay()
                                 ->pluck('id_code', 'id')->all()),
                         Forms\Components\Select::make('category_ids')
                             ->label(__('fleet.category'))

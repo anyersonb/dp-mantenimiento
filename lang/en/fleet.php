@@ -19,6 +19,8 @@ return [
     // Fields
     'id_code' => 'ID',
     'category' => 'Category',
+    'is_attachment' => 'Is an attachment',
+    'is_attachment_help' => 'Turn this on if this type is an attachment (broom, sweeper, implement). It is shown at the end of the machine lists so it does not get mixed with the machines.',
     'make' => 'Make',
     'model' => 'Model',
     'serial' => 'Serial / PIN',

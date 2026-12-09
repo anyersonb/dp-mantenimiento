@@ -198,6 +198,23 @@ class Machine extends Model
     }
 
     /**
+     * Orden de presentación al usuario: primero las máquinas, al final los
+     * accesorios (categoría con `is_attachment`), y dentro de cada grupo por
+     * `id_code`. Una máquina sin categoría (NULL) cuenta como máquina normal.
+     * Subconsulta en vez de JOIN para no ambiguar columnas ni duplicar filas;
+     * ignora el soft delete de la categoría a propósito (una categoría en
+     * papelera no debe reubicar sus máquinas).
+     *
+     * @param  Builder<Machine>  $query
+     */
+    public function scopeOrderForDisplay($query): void
+    {
+        $query->orderByRaw(
+            '(select coalesce(max(mc.is_attachment), 0) from machine_categories mc where mc.id = machines.machine_category_id) asc'
+        )->orderBy('machines.id_code');
+    }
+
+    /**
      * Máquinas dentro de su aviso de servicio, en SQL (tabla, widget, filtro).
      * Es la versión en consulta de `alertThreshold()`: la misma regla, una sola
      * definición de "próxima a servicio" para pantalla y para el motor.

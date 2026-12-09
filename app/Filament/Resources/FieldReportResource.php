@@ -178,7 +178,7 @@ class FieldReportResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('machine')
                     ->label(__('fleet.machine'))
-                    ->relationship('machine', 'id_code')
+                    ->relationship('machine', 'id_code', modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderForDisplay())
                     ->searchable(),
                 Tables\Filters\SelectFilter::make('location')
                     ->label(__('fleet.location'))

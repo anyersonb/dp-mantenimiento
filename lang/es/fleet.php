@@ -19,6 +19,8 @@ return [
     // Campos
     'id_code' => 'ID',
     'category' => 'Categoría',
+    'is_attachment' => 'Es accesorio / attachment',
+    'is_attachment_help' => 'Actívalo si este tipo es un accesorio (escoba, barredora, implemento). Se mostrará al final de las listas de máquinas, para que no se mezcle con las máquinas.',
     'make' => 'Marca',
     'model' => 'Modelo',
     'serial' => 'Serie / PIN',

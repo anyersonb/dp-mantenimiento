@@ -538,7 +538,7 @@ class MachineResource extends Resource
                     ->label(__('fleet.review'))->boolean()
                     ->trueIcon('heroicon-o-flag')->falseIcon('')->trueColor('warning')->toggleable(),
             ])
-            ->defaultSort('id_code')
+            ->defaultSort(fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderForDisplay())
             ->groups([
                 Tables\Grouping\Group::make('category.name')->label(__('fleet.category'))
                     ->getTitleFromRecordUsing(fn (Machine $record) => $record->category?->display_name ?? '—'),

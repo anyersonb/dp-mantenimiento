@@ -179,7 +179,7 @@ class ForemanBoard extends Component
             $query->where('current_location_id', $user->location_id);
         }
 
-        return $query->orderBy('id_code')->limit(50)->get();
+        return $query->orderForDisplay()->limit(50)->get();
     }
 
     public function render()

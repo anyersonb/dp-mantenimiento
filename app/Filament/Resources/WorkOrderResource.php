@@ -171,7 +171,7 @@ class WorkOrderResource extends Resource
                     ->required()->maxLength(50)
                     ->unique(ignoreRecord: true),
                 Forms\Components\Select::make('machine_id')->label(__('fleet.machines'))
-                    ->relationship('machine', 'id_code')->searchable()->preload()->required()
+                    ->relationship('machine', 'id_code', modifyQueryUsing: fn (\Illuminate\Database\Eloquent\Builder $query) => $query->orderForDisplay())->searchable()->preload()->required()
                     // Pedido del cliente (2026-09-22): el selector de reporte de
                     // campo solo ofrece los reportes de ESTA máquina. Si la
                     // máquina cambia, el reporte elegido deja de pertenecerle,

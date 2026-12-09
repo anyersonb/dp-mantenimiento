@@ -29,7 +29,7 @@ class FleetExport implements FromCollection, ShouldAutoSize, WithHeadings, WithM
     {
         $query = Machine::query()
             ->with(['category', 'make', 'location'])
-            ->orderBy('id_code');
+            ->orderForDisplay();
 
         if ($this->includeCosts) {
             // Avoids an N+1 by pre-aggregating costs instead of calling the

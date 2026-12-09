@@ -101,6 +101,8 @@ class MachineCategoryResource extends Resource
                 ->rule(fn (?Model $record) => new UniqueSlugFrom('machine_categories', $record?->getKey())),
             Forms\Components\Hidden::make('slug'),
             Forms\Components\TextInput::make('prefix')->label(__('nav.prefix'))->maxLength(5),
+            Forms\Components\Toggle::make('is_attachment')->label(__('fleet.is_attachment'))
+                ->helperText(__('fleet.is_attachment_help'))->default(false)->columnSpanFull(),
             Forms\Components\TextInput::make('default_service_interval')->label(__('fleet.service_interval'))
                 ->numeric()->minValue(0)->default(500)->suffix('h'),
         ])->columns(2);
@@ -120,6 +122,7 @@ class MachineCategoryResource extends Resource
                 Tables\Columns\TextColumn::make('prefix')->label(__('nav.prefix'))->badge(),
                 Tables\Columns\TextColumn::make('default_service_interval')->label(__('fleet.service_interval'))
                     ->formatStateUsing(fn ($state) => $state.' h'),
+                Tables\Columns\IconColumn::make('is_attachment')->label(__('fleet.is_attachment'))->boolean(),
                 Tables\Columns\TextColumn::make('machines_count')->label(__('fleet.machines'))->counts('machines')->badge()->color('info'),
             ])
             // Orden manual (2026-09-01): pasa a mandar sort_order en vez de
