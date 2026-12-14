@@ -15,9 +15,15 @@ use Tests\TestCase;
  *   A. El paréntesis del kilometraje ("5700 Hrs (79637Mi.) 8/14/26") rompía
  *      el emparejado número/fecha y dejaba último servicio y última lectura
  *      vacíos en cuatro volquetes (TD006-TD009).
- *   B. Las celdas del informe dicen "Mi"/"Mi." (nunca "Mls"); una lectura en
- *      millas debe rechazarse con motivo visible, nunca guardarse en
- *      `horometer_readings.hours` (esa columna no tiene unidad).
+ *   B. (CONTRATO VIGENTE desde el soporte de millas, oct-2026) Las celdas en
+ *      millas ("Mi", "Mi.", "Mls", "Ml", "Miles") ya NO se descartan acá: el
+ *      comando no conoce la máquina, así que pasa cada celda con su unidad
+ *      rotulada y es `PmServiceReportImporter::projectToMachineUnit()` quien
+ *      la acepta (máquina con `meter_unit = miles`) o rechaza la fila con aviso
+ *      (máquina en horas). Una sola puerta para "millas nunca entra como horas".
+ *      El rechazo en máquinas de horas lo cubre
+ *      `PmServiceReportImportTest::test_ninguna_grafia_de_millas_se_convierte_en_horas`;
+ *      el camino feliz de punta a punta, `test_millas_de_punta_a_punta_*` acá.
  *   C. Toda fila descartada se tiraba en silencio; ahora se informa con
  *      motivo + renglón crudo, y el resumen distingue "máquinas en el texto"
  *      de "máquinas con datos legibles".
@@ -82,11 +88,12 @@ class ImportPmReportFromTextParsingTest extends TestCase
         $this->assertSame('9867 Hrs 9/03/26', $ex010['reading']);
         $this->assertSame('341 Hrs', $ex010['remaining']);
 
-        // TD006, TD008, TD009: el margen en millas se descarta, las horas
-        // quedan pobladas en los dos pares.
-        foreach (['TD006' => ['5700 Hrs 8/14/26', '5700 Hrs 8/14/26', '500 Hrs'],
-            'TD008' => ['9800 Hrs 8/21/26', '9800 Hrs 8/21/26', '500 Hrs'],
-            'TD009' => ['8935 Hrs 8/03/26', '8935 Hrs 8/03/26', '500 Hrs'],
+        // TD006, TD008, TD009: los dos pares quedan poblados. El margen en
+        // millas se conserva normalizado entre paréntesis (la unidad primaria
+        // es la de afuera); el importador usa la unidad de la máquina.
+        foreach (['TD006' => ['5700 Hrs (79637 Mi) 8/14/26', '5700 Hrs (79637 Mi) 8/14/26', '500 Hrs'],
+            'TD008' => ['9800 Hrs (167308 Mi) 8/21/26', '9800 Hrs (167308 Mi) 8/21/26', '500 Hrs'],
+            'TD009' => ['8935 Hrs (158353 Mi) 8/03/26', '8935 Hrs (158353 Mi) 8/03/26', '500 Hrs'],
         ] as $id => [$last, $reading, $remaining]) {
             $r = $this->porId($resultado['registros'], $id);
             $this->assertNotNull($r, "{$id} debería quedar con datos legibles.");
@@ -103,43 +110,52 @@ class ImportPmReportFromTextParsingTest extends TestCase
      */
     public function test_regex_defecto_a_da_dos_coincidencias_con_y_sin_parentesis(): void
     {
-        $regex = (new \ReflectionClass(ImportPmReportFromText::class))->getConstant('PAR_HORAS_FECHA');
+        $regex = (new \ReflectionClass(ImportPmReportFromText::class))->getConstant('PAR_LECTURA');
 
         $conParentesis = '5700 Hrs (79637Mi.) 8/14/26                    5700 Hrs (79637Mi) 8/14/26    500 Hrs';
         $sinParentesis = '9708 Hrs 5/04/26     9867 Hrs 9/03/26         341 Hrs';
 
+        $this->assertIsString($regex, 'La constante PAR_LECTURA tiene que existir.');
         $this->assertSame(2, preg_match_all($regex, $conParentesis, $m));
+        $this->assertSame(['5700', '5700'], $m[1], 'el número primario es el de afuera del paréntesis');
+        $this->assertSame(['79637', '79637'], $m[3], 'el margen queda en su propio grupo');
         $this->assertSame(2, preg_match_all($regex, $sinParentesis, $m));
     }
 
     /**
-     * Defecto B: TF005, VAC001, MOT02 y TT003 se miden en millas ("Mi"/"Mi.")
-     * y se rechazan ENTEROS con motivo visible — nunca se guarda un número en
-     * millas como si fueran horas (MOT02 tiene "restantes" en horas, pero la
-     * fila entera se descarta igual: mezclar un dato no soportado con uno
-     * parcial es peor que pedirle a un humano que la revise).
+     * Defecto B (contrato vigente): TF005, VAC001, MOT02 y TT003 se miden en
+     * millas. El parser ya no las descarta: las pasa al importador con la
+     * unidad ROTULADA "Mi" en cada celda (incluida la grafía "Mi."), para que
+     * el número nunca viaje sin su unidad. MOT02 conserva "5000 Hrs" en
+     * restantes tal cual: el importador rechazará esa celda si la máquina es
+     * de millas, no el parser.
      */
-    public function test_defecto_b_lectura_en_millas_se_rechaza_entera_con_motivo(): void
+    public function test_defecto_b_lectura_en_millas_pasa_con_su_unidad_rotulada(): void
     {
         $resultado = $this->parse('pm_report_defecto_b_millas.txt');
 
-        $this->assertSame([], $resultado['registros'], 'Ninguna de las 4 máquinas en millas debería quedar como importable.');
         $this->assertSame(4, $resultado['total']);
+        $this->assertSame([], $resultado['descartes']);
+        $this->assertSame(['TF005', 'VAC001', 'MOT02', 'TT003'], array_column($resultado['registros'], 'id'));
 
-        foreach (['TF005', 'VAC001', 'MOT02', 'TT003'] as $id) {
-            $d = $this->descartePorId($resultado['descartes'], $id);
-            $this->assertNotNull($d, "{$id} debería aparecer en la tabla de descartes.");
-            $this->assertSame('lectura en millas (no soportado)', $d['motivo']);
+        $tf005 = $this->porId($resultado['registros'], 'TF005');
+        $this->assertSame('146037 Mi 6/20/25', $tf005['last']);
+        $this->assertSame('150297 Mi 8/21/26', $tf005['reading']);
+        $this->assertSame('740 Mi', $tf005['remaining']);
+
+        $this->assertSame('3145 Mi', $this->porId($resultado['registros'], 'VAC001')['remaining'], '"Mi." se normaliza a "Mi"');
+        $this->assertSame('5000 Hrs', $this->porId($resultado['registros'], 'MOT02')['remaining']);
+        $this->assertSame('413988 Mi 4/29/26', $this->porId($resultado['registros'], 'TT003')['last']);
+
+        // Ningún número en millas puede quedar SIN su unidad: cada celda con
+        // dato lleva "Mi" o "Hrs" explícito.
+        foreach ($resultado['registros'] as $r) {
+            foreach (['last', 'reading', 'remaining'] as $campo) {
+                if ($r[$campo] !== '') {
+                    $this->assertMatchesRegularExpression('/\b(Mi|Hrs)\b/', $r[$campo], "{$r['id']}.{$campo} sin unidad");
+                }
+            }
         }
-
-        // Ningún número que venga acompañado de "Mi"/"Mi." puede colarse como
-        // si fueran horas en ningún campo importable (el renglón crudo de la
-        // tabla de descartes SÍ debe mostrar el dato original, para que quien
-        // lo revise sepa qué se rechazó).
-        $soloImportables = json_encode($resultado['registros']);
-        $this->assertStringNotContainsString('132125', $soloImportables);
-        $this->assertStringNotContainsString('150297', $soloImportables);
-        $this->assertStringNotContainsString('413988', $soloImportables);
     }
 
     /**
@@ -187,7 +203,7 @@ class ImportPmReportFromTextParsingTest extends TestCase
 
         $td007 = $this->porId($resultado['registros'], 'TD007');
         $this->assertNotNull($td007, 'TD007 debería seguir siendo importable por su último servicio y sus restantes.');
-        $this->assertSame('9892 Hrs 8/21/26', $td007['last']);
+        $this->assertSame('9892 Hrs (153002 Mi) 8/21/26', $td007['last']);
         $this->assertSame('500 Hrs', $td007['remaining']);
         $this->assertSame('', $td007['reading'], 'La lectura con fecha "8/21/22" no debe aceptarse como buena.');
 
@@ -242,51 +258,48 @@ class ImportPmReportFromTextParsingTest extends TestCase
 
     /**
      * Defecto B (revisado, 5 grafías): "Mi", "Mi.", "Mls", "Ml" y "Miles"
-     * tienen que rechazarse TODAS con el mismo motivo, sin excepción. El
-     * hallazgo de seguridad fue justamente que "Mls" —la abreviatura que
-     * usa el propio encabezado del reporte ("Remanining Hrs/Mls")— colaba
-     * como horas porque solo "Mi"/"Mi." estaban cubiertas.
+     * se normalizan TODAS a "Mi". El hallazgo de seguridad original fue que
+     * "Mls" —la abreviatura del propio encabezado ("Remanining Hrs/Mls")—
+     * colaba como horas. Con el contrato vigente la garantía es que ninguna
+     * grafía sale rotulada como "Hrs".
      */
-    public function test_defecto_b_revisado_todas_las_grafias_de_millas_se_rechazan(): void
+    public function test_defecto_b_revisado_todas_las_grafias_de_millas_se_normalizan_a_mi(): void
     {
         $resultado = $this->parse('pm_report_grafias_millas.txt');
 
-        $this->assertSame([], $resultado['registros'], 'Ninguna de las 5 grafías de millas debería quedar como importable.');
         $this->assertSame(5, $resultado['total']);
+        $this->assertSame([], $resultado['descartes']);
 
         foreach (['MG001', 'MG002', 'MG003', 'MG004', 'MG005'] as $id) {
-            $d = $this->descartePorId($resultado['descartes'], $id);
-            $this->assertNotNull($d, "{$id} debería aparecer en la tabla de descartes.");
-            $this->assertSame('lectura en millas (no soportado)', $d['motivo']);
+            $r = $this->porId($resultado['registros'], $id);
+            $this->assertNotNull($r, "{$id} debería pasar al importador.");
+            $this->assertSame('146037 Mi 6/20/25', $r['last'], "{$id}.last");
+            $this->assertSame('150297 Mi 8/21/26', $r['reading'], "{$id}.reading");
+            $this->assertSame('740 Mi', $r['remaining'], "{$id}.remaining");
         }
 
-        // Ningún número que venga acompañado de alguna grafía de millas
-        // puede colarse como si fueran horas en ningún campo importable.
-        $soloImportables = json_encode($resultado['registros']);
-        $this->assertStringNotContainsString('146037', $soloImportables);
-        $this->assertStringNotContainsString('150297', $soloImportables);
+        $this->assertStringNotContainsString('Hrs', json_encode($resultado['registros']), 'ninguna grafía de millas puede salir rotulada como horas');
     }
 
     /**
      * Defecto B (revisado, TW007): "17309 Mi (2730 Hrs) 4/15/26" es la
      * imagen espejo de TD006 — la lectura PRIMARIA está en millas y el
-     * paréntesis trae el equivalente en horas como margen. Hoy cae como
-     * "estimación entre paréntesis (no firme)" (el motivo de TW004, que es
-     * un caso distinto: su lectura entera vive DENTRO del paréntesis, sin
-     * primaria). El descarte de TW007 es correcto; el motivo tiene que ser
-     * "lectura en millas (no soportado)".
+     * paréntesis trae el equivalente en horas como margen. No debe caer como
+     * "estimación entre paréntesis" (eso es TW004, cuya lectura entera vive
+     * DENTRO del paréntesis): pasa con la primaria en millas y el margen
+     * normalizado.
      */
     public function test_defecto_b_revisado_tw007_lectura_primaria_en_millas_con_margen_en_horas(): void
     {
         $resultado = $this->parse('pm_report_tw007.txt');
 
-        $this->assertSame([], $resultado['registros']);
         $this->assertSame(1, $resultado['total']);
+        $this->assertSame([], $resultado['descartes']);
 
-        $d = $this->descartePorId($resultado['descartes'], 'TW007');
-        $this->assertNotNull($d);
-        $this->assertSame('lectura en millas (no soportado)', $d['motivo']);
-        $this->assertStringContainsString('17309', $d['crudo']);
+        $r = $this->porId($resultado['registros'], 'TW007');
+        $this->assertNotNull($r);
+        $this->assertSame('17309 Mi (2730 Hrs) 4/15/26', $r['last']);
+        $this->assertSame('20176 Mi (3349 Hrs) 4/15/26', $r['reading']);
     }
 
     /**
@@ -314,7 +327,7 @@ class ImportPmReportFromTextParsingTest extends TestCase
      * Defecto E: TW004 trae sus dos lecturas enteramente entre paréntesis
      * ("Odometer broken"). Es una estimación declarada, no una medición: se
      * rechaza con SU PROPIO motivo, distinto de "lectura en millas", aunque
-     * hoy caiga también por millas.
+     * sus números estén en millas.
      */
     public function test_defecto_e_lectura_entre_parentesis_se_rechaza_como_estimacion(): void
     {
