@@ -30,6 +30,11 @@ def pick_machine(pg, code):
     pg.wait_for_timeout(400)
     pg.keyboard.type(code, delay=40)
     pg.wait_for_timeout(1500)
+    for _ in range(20):  # la busqueda va al servidor: esperar a que deje de decir "Searching..."
+        txt = pg.eval_on_selector_all(wrap + " .choices__item--choice", "els => els.map(e => e.textContent.trim())")
+        if any(norm(x) == norm(code) for x in txt):
+            break
+        pg.wait_for_timeout(1000)
     items = pg.eval_on_selector_all(wrap + " .choices__item--choice",
                                     "els => els.map(e => [e.dataset.id, e.dataset.value, e.textContent.trim()])")
     exact = [i for i in items if norm(i[2]) == norm(code)]
